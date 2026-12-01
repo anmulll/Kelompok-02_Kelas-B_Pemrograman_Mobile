@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../../../core/routes/app_routes.dart';
+import '../../../providers/auth_provider.dart';
 import 'manage_courts_screen.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
@@ -477,7 +480,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         ),
         actions: [
           Container(
-            margin: const EdgeInsets.only(right: 16),
+            margin: const EdgeInsets.only(right: 8),
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
             decoration: BoxDecoration(
               color: primaryColor.withValues(alpha: 0.12),
@@ -492,6 +495,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               ),
             ),
           ),
+          IconButton(
+            onPressed: () => _showLogoutConfirmation(context),
+            icon: const Icon(Icons.logout_outlined),
+            color: errorColor,
+            tooltip: 'Logout',
+          ),
+          const SizedBox(width: 8),
         ],
       ),
       body: _selectedIndex == 0
@@ -500,6 +510,49 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           ? const ManageCourtsScreen()
           : _buildPlaceholderContent(),
       bottomNavigationBar: _buildBottomNavigation(),
+    );
+  }
+  void _showLogoutConfirmation(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: elevatedColor,
+        title: const Text(
+          'Keluar dari akun admin?',
+          style: TextStyle(color: textColor),
+        ),
+        content: const Text(
+          'Anda akan keluar dari sesi Admin CourtMate.',
+          style: TextStyle(color: secondaryColor),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text(
+              'Batal',
+              style: TextStyle(color: secondaryColor),
+            ),
+          ),
+          TextButton(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await context.read<AuthProvider>().signOut();
+
+              if (context.mounted) {
+                Navigator.pushNamedAndRemoveUntil(
+                  context,
+                  AppRoutes.authGate,
+                  (_) => false,
+                );
+              }
+            },
+            child: const Text(
+              'Keluar',
+              style: TextStyle(color: errorColor),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

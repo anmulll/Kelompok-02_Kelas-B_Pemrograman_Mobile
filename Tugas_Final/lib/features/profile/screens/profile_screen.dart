@@ -191,14 +191,16 @@ class ProfileScreen extends StatelessWidget {
               ),
             ),
           ),
-          _buildMenuItem(
-            icon: Icons.edit_outlined,
-            title: 'Edit Profil',
-            onTap: () {
-              Navigator.pushNamed(context, AppRoutes.editProfile);
-            },
-          ),
-          const Divider(color: _border, height: 1),
+          if (auth.isAuthenticated) ...[
+            _buildMenuItem(
+              icon: Icons.edit_outlined,
+              title: 'Edit Profil',
+              onTap: () {
+                Navigator.pushNamed(context, AppRoutes.editProfile);
+              },
+            ),
+            const Divider(color: _border, height: 1),
+          ],
           _buildMenuItem(
             icon: Icons.policy_outlined,
             title: 'Kebijakan Pembatalan',
@@ -311,82 +313,6 @@ class ProfileScreen extends StatelessWidget {
             child: const Text('Keluar', style: TextStyle(color: _error)),
           ),
         ],
-      ),
-    );
-  }
-
-  void _showEditProfileDialog(BuildContext context, AuthProvider auth) {
-    final user = auth.currentUser;
-
-    if (user == null) {
-      _showInfoDialog(
-        context,
-        title: 'Edit Profil',
-        message: 'Silakan masuk ke akun terlebih dahulu.',
-      );
-      return;
-    }
-
-    final nameController = TextEditingController(text: user.name);
-    final phoneController = TextEditingController(text: user.phone ?? '');
-
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: _surfaceElevated,
-        title: const Text('Edit Profil', style: TextStyle(color: _textPrimary)),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameController,
-                style: const TextStyle(color: _textPrimary),
-                decoration: _inputDecoration('Nama Lengkap'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: phoneController,
-                keyboardType: TextInputType.phone,
-                style: const TextStyle(color: _textPrimary),
-                decoration: _inputDecoration('Nomor Telepon'),
-              ),
-              const SizedBox(height: 12),
-              const Text(
-                'Formulir edit profil ditampilkan. Penyimpanan perubahan '
-                'belum terhubung ke Firebase.',
-                style: TextStyle(color: _textSecondary, fontSize: 12),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Tutup', style: TextStyle(color: _textSecondary)),
-          ),
-        ],
-      ),
-    );
-  }
-
-  InputDecoration _inputDecoration(String label) {
-    return InputDecoration(
-      labelText: label,
-      labelStyle: const TextStyle(color: _textSecondary),
-      filled: true,
-      fillColor: _surface,
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _border),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _border),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _primary),
       ),
     );
   }

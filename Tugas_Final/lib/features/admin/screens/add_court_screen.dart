@@ -65,20 +65,6 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
     return '$hour:$minute';
   }
 
-  String _formatRupiah(String value) {
-    final digits = value.replaceAll(RegExp(r'[^0-9]'), '');
-
-    if (digits.isEmpty) return '';
-
-    final number = int.tryParse(digits) ?? 0;
-    final formatted = number.toString().replaceAllMapped(
-      RegExp(r'(\d)(?=(\d{3})+(?!\d))'),
-      (match) => '${match[1]}.',
-    );
-
-    return 'Rp $formatted';
-  }
-
   Future<void> _selectTime(bool isOpening) async {
     final selected = await showTimePicker(
       context: context,

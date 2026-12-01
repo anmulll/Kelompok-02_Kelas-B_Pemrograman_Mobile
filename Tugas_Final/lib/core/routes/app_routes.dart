@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
-import '../../features/admin/screens/admin_dashboard_screen.dart';
+import '../../features/admin/screens/admin_route_guard.dart';
+import '../../features/auth/screens/auth_gate.dart';
 import '../../features/auth/screens/login_screen.dart';
 import '../../features/auth/screens/register_screen.dart';
 import '../../features/booking/screens/booking_screen.dart';
@@ -10,13 +11,14 @@ import '../../features/explore/screens/explore_screen.dart';
 import '../../features/explore/screens/map_view_screen.dart';
 import '../../features/payment/screens/payment_screen.dart';
 import '../../features/splash/screens/splash_screen.dart';
-import '../../features/profile/screens/edit_profile_screen.dart';
+import '../../features/profile/screens/edit_profile_route_guard.dart';
 
 class AppRoutes {
   AppRoutes._();
 
   static const String home = '/';
   static const String splash = '/splash';
+  static const String authGate = '/auth-gate';
   static const String exploreMap = '/explore-map';
   static const String login = '/login';
   static const String register = '/register';
@@ -29,6 +31,7 @@ class AppRoutes {
 
   static Map<String, WidgetBuilder> get routes => {
     splash: (_) => const SplashScreen(),
+    authGate: (_) => const AuthGate(),
     home: (_) => const HomeShellScreen(),
     exploreMap: (_) => const MapViewScreen(),
     login: (_) => const LoginScreen(),
@@ -37,7 +40,7 @@ class AppRoutes {
     slotSelection: (_) => const SlotSelectionScreen(),
     booking: (_) => const BookingScreen(),
     payment: (_) => const PaymentScreen(),
-    admin: (_) => const AdminDashboardScreen(),
-    editProfile: (_) => const EditProfileScreen(),
+    admin: (_) => const AdminRouteGuard(),
+    editProfile: (_) => const EditProfileRouteGuard(),
   };
 }
