@@ -8,10 +8,12 @@ import 'providers/auth_provider.dart';
 import 'providers/booking_provider.dart';
 import 'providers/court_provider.dart';
 import 'services/firebase_bootstrap.dart';
+import 'services/push_notification_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await FirebaseBootstrap.ensureInitialized();
+  await PushNotificationService.instance.initialize();
   runApp(const CourtMateApp());
 }
 

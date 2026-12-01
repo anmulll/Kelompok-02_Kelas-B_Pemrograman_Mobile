@@ -27,6 +27,7 @@ const SEED_COURTS = [
     openingHours: { open: "07:00", close: "23:00", days: "Senin – Minggu" },
     ownerId: "admin-demo-1",
     hourlyPrice: 120000,
+    imageUrl: "assets/images/courts/futsal_merdeka.jpg",
   },
   {
     id: "court-badminton-nusantara",
@@ -41,6 +42,7 @@ const SEED_COURTS = [
     openingHours: { open: "06:00", close: "22:00", days: "Senin – Minggu" },
     ownerId: "admin-demo-2",
     hourlyPrice: 65000,
+    imageUrl: "assets/images/courts/badminton_nusantara.jpg",
   },
   {
     id: "court-tenis-senayan",
@@ -55,38 +57,69 @@ const SEED_COURTS = [
     openingHours: { open: "06:00", close: "21:00", days: "Senin – Minggu" },
     ownerId: "admin-demo-3",
     hourlyPrice: 150000,
+    imageUrl: "assets/images/courts/tenis_senayan.jpg",
+  },
+];
+
+const SEED_USERS = [
+  {
+    uid: "mhs_anmul",
+    email: "anmul@kampus.ac.id",
+    password: "password123",
+    name: "Anmul Mahasiswa",
+    phone: "081234567890",
+    role: "student",
+  },
+  {
+    uid: "mhs_teman",
+    email: "teman@kampus.ac.id",
+    password: "password123",
+    name: "Teman Bermain",
+    phone: "081298765432",
+    role: "student",
+  },
+  {
+    uid: "admin_courtmate",
+    email: "admin@kampus.ac.id",
+    password: "admin123",
+    name: "Admin Pengelola CourtMate",
+    phone: "081100002222",
+    role: "admin",
   },
 ];
 
 async function seed() {
-  const email = "anmul@kampus.ac.id";
-  const password = "password123";
-  let userRecord;
-
-  try {
-    userRecord = await auth.getUserByEmail(email);
-  } catch {
-    userRecord = await auth.createUser({
-      uid: "mhs_anmul",
-      email,
-      password,
-      displayName: "Anmul Mahasiswa",
-    });
-  }
-
   const now = Timestamp.now();
 
-  await db.collection("users").doc(userRecord.uid).set({
-    uid: userRecord.uid,
-    name: "Anmul Mahasiswa",
-    email,
-    phone: "081234567890",
-    role: "student",
-    photoUrl: null,
-    isActive: true,
-    createdAt: now,
-    updatedAt: now,
-  });
+  for (const account of SEED_USERS) {
+    let userRecord;
+    try {
+      userRecord = await auth.getUserByEmail(account.email);
+    } catch {
+      userRecord = await auth.createUser({
+        uid: account.uid,
+        email: account.email,
+        password: account.password,
+        displayName: account.name,
+      });
+    }
+
+    if (account.role === "admin") {
+      await auth.setCustomUserClaims(userRecord.uid, { role: "admin" });
+    }
+
+    await db.collection("users").doc(userRecord.uid).set({
+      uid: userRecord.uid,
+      name: account.name,
+      email: account.email,
+      phone: account.phone,
+      role: account.role,
+      photoUrl: null,
+      isActive: true,
+      createdAt: now,
+      updatedAt: now,
+    });
+  }
 
   const today = new Date();
   const baseDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
@@ -105,6 +138,7 @@ async function seed() {
       facilities: court.facilities,
       openingHours: court.openingHours,
       ownerId: court.ownerId,
+      imageUrl: court.imageUrl,
       verificationStatus: "verified",
       isActive: true,
       createdAt: now,
@@ -134,7 +168,9 @@ async function seed() {
   }
 
   console.log("Seed Firebase Emulator selesai!");
-  console.log("Akun Login Demo :", `${email} / ${password}`);
+  console.log("Akun Mahasiswa  :", "anmul@kampus.ac.id / password123");
+  console.log("Akun Teman Demo :", "teman@kampus.ac.id / password123");
+  console.log("Akun Admin      :", "admin@kampus.ac.id / admin123 (custom claim role=admin)");
   console.log("Lapangan Aktif  :", `${SEED_COURTS.length} lapangan terverifikasi (${slotCount} slot tersedia)`);
 }
 
