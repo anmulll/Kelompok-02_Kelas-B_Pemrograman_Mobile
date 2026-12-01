@@ -164,6 +164,38 @@ class CourtCard extends StatelessWidget {
       sportIcon = Icons.sports_baseball;
     }
 
+    final fallback = Center(
+      child: Icon(
+        sportIcon,
+        size: 44,
+        color: isVerified
+            ? AppColors.primary.withValues(alpha: 0.75)
+            : AppColors.secondary.withValues(alpha: 0.75),
+      ),
+    );
+
+    final imageUrl = court.imageUrl?.trim();
+    Widget? imageWidget;
+    if (imageUrl != null && imageUrl.isNotEmpty) {
+      if (imageUrl.startsWith('http://') || imageUrl.startsWith('https://')) {
+        imageWidget = Image.network(
+          imageUrl,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          errorBuilder: (_, _, _) => fallback,
+        );
+      } else {
+        imageWidget = Image.asset(
+          imageUrl,
+          fit: BoxFit.cover,
+          width: double.infinity,
+          height: double.infinity,
+          errorBuilder: (_, _, _) => fallback,
+        );
+      }
+    }
+
     return Container(
       height: 108,
       decoration: BoxDecoration(
@@ -176,16 +208,22 @@ class CourtCard extends StatelessWidget {
         ),
       ),
       child: Stack(
+        fit: StackFit.expand,
         children: [
-          Center(
-            child: Icon(
-              sportIcon,
-              size: 44,
-              color: isVerified
-                  ? AppColors.primary.withValues(alpha: 0.75)
-                  : AppColors.secondary.withValues(alpha: 0.75),
+          imageWidget ?? fallback,
+          if (imageWidget != null)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.2),
+                    AppColors.background.withValues(alpha: 0.65),
+                  ],
+                ),
+              ),
             ),
-          ),
         ],
       ),
     );
