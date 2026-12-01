@@ -8,6 +8,7 @@ import '../models/court_model.dart';
 import '../models/invitation_model.dart';
 import '../models/payment_model.dart';
 import '../models/slot_model.dart';
+import '../models/user_model.dart';
 import '../services/booking_service.dart';
 import '../services/firebase_bootstrap.dart';
 import '../services/payment_service.dart';
@@ -48,11 +49,13 @@ class BookingProvider extends ChangeNotifier {
   List<InvitationModel> _sentInvitations = [];
   List<NotificationModel> _notifications = [];
 
+  String? _boundUserId;
   String? _activeBookingId;
   BookingModel? _watchedActiveBooking;
   PaymentModel? _watchedActivePayment;
   DokuPaymentSession? _activePaymentSession;
   bool _hasOpenedCheckoutBrowser = false;
+  bool _isCheckingPaymentStatus = false;
   bool _isSubmitting = false;
   String? _errorMessage;
 
@@ -72,6 +75,7 @@ class BookingProvider extends ChangeNotifier {
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
   bool get hasOpenedCheckoutBrowser => _hasOpenedCheckoutBrowser;
+  bool get isCheckingPaymentStatus => _isCheckingPaymentStatus;
   DokuPaymentSession? get activePaymentSession => _activePaymentSession;
   PaymentModel? get activePayment => _watchedActivePayment;
 
@@ -294,10 +298,24 @@ class BookingProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Sinkronisasi otomatis dari `ChangeNotifierProxyProvider<AuthProvider, BookingProvider>`.
+  void syncAuthUser(UserModel? user) {
+    if (isUsingLocalSandbox) return;
+    if (user == null) {
+      if (_boundUserId != null) {
+        unbindUserStreams(notify: false);
+      }
+      return;
+    }
+    if (_boundUserId == user.uid) return;
+    bindUserStreams(user.uid, email: user.email);
+  }
+
   /// Menghubungkan seluruh stream real-time Firestore milik pengguna yang login
   /// (`bookings`, `invitations` masuk & terkirim, serta `notifications`).
   void bindUserStreams(String userId, {String? email}) {
     if (isUsingLocalSandbox) return;
+    _boundUserId = userId;
 
     _bookingsSub?.cancel();
     _bookingsSub = _bookingService.watchUserBookings(userId).listen((items) {
@@ -332,18 +350,25 @@ class BookingProvider extends ChangeNotifier {
     }
   }
 
-  void unbindUserStreams() {
+  void unbindUserStreams({bool notify = true}) {
+    _boundUserId = null;
     _bookingsSub?.cancel();
     _activeBookingSub?.cancel();
     _activePaymentSub?.cancel();
     _receivedInvitesSub?.cancel();
     _sentInvitesSub?.cancel();
     _notificationsSub?.cancel();
+    _bookings = [];
+    _receivedInvitations = [];
+    _sentInvitations = [];
+    _notifications = [];
     _watchedActiveBooking = null;
     _watchedActivePayment = null;
     _activeBookingId = null;
     _activePaymentSession = null;
-    notifyListeners();
+    if (notify) {
+      notifyListeners();
+    }
   }
 
   void _watchActiveBooking(String bookingId) {
@@ -501,6 +526,33 @@ class BookingProvider extends ChangeNotifier {
     _hasOpenedCheckoutBrowser = true;
     notifyListeners();
     return launched;
+  }
+
+  /// Memeriksa status pembayaran ke DOKU Status API melalui backend `reconcilePayment`
+  /// ketika pengguna kembali ke aplikasi atau menekan tombol "Cek Status Pembayaran".
+  /// Pada mode sandbox lokal tetap tidak mengubah status agar proteksi AT-11 terjaga.
+  Future<void> reconcileActivePayment() async {
+    if (_isCheckingPaymentStatus) return;
+    final booking = activeBooking;
+    if (booking == null ||
+        booking.bookingStatus != BookingStatus.pendingPayment) {
+      return;
+    }
+    if (isUsingLocalSandbox) {
+      return;
+    }
+
+    _isCheckingPaymentStatus = true;
+    notifyListeners();
+
+    try {
+      await _paymentService.reconcilePayment(bookingId: booking.id);
+    } catch (error) {
+      debugPrint('BookingProvider.reconcileActivePayment error: $error');
+    } finally {
+      _isCheckingPaymentStatus = false;
+      notifyListeners();
+    }
   }
 
   /// Khusus mode pratinjau lokal tanpa server: menyimulasikan masuknya webhook DOKU ke backend
