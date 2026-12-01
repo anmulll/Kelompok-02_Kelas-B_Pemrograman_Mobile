@@ -16,7 +16,6 @@ void main() {
     expect(find.text('Undangan'), findsOneWidget);
     expect(find.text('Profil'), findsOneWidget);
 
-    // Navigasi ke tab Profil lalu buka halaman Login
     await tester.tap(find.text('Profil'));
     await tester.pumpAndSettle();
 
