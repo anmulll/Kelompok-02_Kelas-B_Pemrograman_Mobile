@@ -37,100 +37,90 @@ class CourtDetailScreen extends StatelessWidget {
             child: ListView(
               padding: EdgeInsets.zero,
               children: [
-                // Header banner Stitch + Back + Badge Status
-                Container(
-                  height: 170,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: isVerified
-                          ? const [Color(0xFF1D2810), Color(0xFF141516)]
-                          : const [Color(0xFF211C36), Color(0xFF141516)],
-                    ),
-                  ),
-                  child: SafeArea(
-                    bottom: false,
-                    child: Stack(
-                      children: [
-                        Center(
-                          child: Icon(
-                            Icons.sports_soccer,
-                            size: 56,
-                            color: isVerified
-                                ? AppColors.primary.withValues(alpha: 0.7)
-                                : AppColors.secondary.withValues(alpha: 0.7),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              InkWell(
-                                onTap: () => Navigator.pop(context),
-                                borderRadius: BorderRadius.circular(12),
-                                child: Container(
-                                  width: 44,
-                                  height: 44,
+                // Header banner Stitch + Foto Lapangan + Back + Badge Status
+                SizedBox(
+                  height: 200,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _buildHeaderImage(resolvedCourt, isVerified),
+                      SafeArea(
+                        bottom: false,
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                InkWell(
+                                  onTap: () => Navigator.pop(context),
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Container(
+                                    width: 44,
+                                    height: 44,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surface
+                                          .withValues(alpha: 0.9),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border:
+                                          Border.all(color: AppColors.border),
+                                    ),
+                                    child: const Icon(
+                                      Icons.arrow_back,
+                                      color: AppColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
                                   decoration: BoxDecoration(
-                                    color: AppColors.surface,
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: AppColors.border),
-                                  ),
-                                  child: const Icon(
-                                    Icons.arrow_back,
-                                    color: AppColors.textPrimary,
-                                  ),
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.background,
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: isVerified
-                                        ? AppColors.primary
-                                        : AppColors.secondary,
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      isVerified
-                                          ? Icons.verified
-                                          : Icons.info_outline,
-                                      size: 16,
+                                    color: AppColors.background
+                                        .withValues(alpha: 0.9),
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
                                       color: isVerified
                                           ? AppColors.primary
                                           : AppColors.secondary,
                                     ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      isVerified
-                                          ? 'Aktif & Terverifikasi'
-                                          : 'Info Google Maps',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w500,
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        isVerified
+                                            ? Icons.verified
+                                            : Icons.info_outline,
+                                        size: 16,
                                         color: isVerified
                                             ? AppColors.primary
                                             : AppColors.secondary,
                                       ),
-                                    ),
-                                  ],
+                                      const SizedBox(width: 6),
+                                      Text(
+                                        isVerified
+                                            ? 'Aktif & Terverifikasi'
+                                            : 'Info Google Maps',
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w500,
+                                          color: isVerified
+                                              ? AppColors.primary
+                                              : AppColors.secondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
 
@@ -376,6 +366,84 @@ class CourtDetailScreen extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+
+  Widget _buildHeaderImage(CourtModel resolvedCourt, bool isVerified) {
+    final primarySport = resolvedCourt.sportTypes.isNotEmpty
+        ? resolvedCourt.sportTypes.first.toLowerCase()
+        : '';
+    IconData sportIcon = Icons.sports;
+    if (primarySport.contains('futsal') || primarySport.contains('soccer')) {
+      sportIcon = Icons.sports_soccer;
+    } else if (primarySport.contains('badminton')) {
+      sportIcon = Icons.sports_tennis;
+    } else if (primarySport.contains('basket')) {
+      sportIcon = Icons.sports_basketball;
+    } else if (primarySport.contains('tenis')) {
+      sportIcon = Icons.sports_baseball;
+    }
+
+    final fallback = Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isVerified
+              ? const [Color(0xFF1D2810), Color(0xFF141516)]
+              : const [Color(0xFF211C36), Color(0xFF141516)],
+        ),
+      ),
+      child: Center(
+        child: Icon(
+          sportIcon,
+          size: 56,
+          color: isVerified
+              ? AppColors.primary.withValues(alpha: 0.7)
+              : AppColors.secondary.withValues(alpha: 0.7),
+        ),
+      ),
+    );
+
+    final imageUrl = resolvedCourt.imageUrl?.trim();
+    if (imageUrl == null || imageUrl.isEmpty) {
+      return fallback;
+    }
+
+    final imageWidget =
+        (imageUrl.startsWith('http://') || imageUrl.startsWith('https://'))
+            ? Image.network(
+                imageUrl,
+                fit: BoxFit.cover,
+                width: double.infinity,
+                height: double.infinity,
+                errorBuilder: (_, _, _) => fallback,
+              )
+            : Image.asset(
+                imageUrl,
+                fit: BoxFit.cover,
+                width: double.infinity,
+                height: double.infinity,
+                errorBuilder: (_, _, _) => fallback,
+              );
+
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        imageWidget,
+        DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.black.withValues(alpha: 0.45),
+                AppColors.background.withValues(alpha: 0.75),
+              ],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

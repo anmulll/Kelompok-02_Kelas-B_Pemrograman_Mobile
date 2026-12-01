@@ -1,35 +1,32 @@
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 class MapsService {
-  static const LatLng defaultCenter = LatLng(-6.9730, 107.6304);
+  MapsService({String? geoapifyApiKey})
+      : _geoapifyApiKey =
+            geoapifyApiKey ?? const String.fromEnvironment('GEOAPIFY_API_KEY');
+
+  static const LatLng defaultCenter = LatLng(-5.1343, 119.4882);
   static const double defaultZoom = 13.5;
 
-  /// Gaya peta gelap Google Maps selaras dengan tema Stitch (#0B0B0C / #141516).
-  static const String darkMapStyle = '''
-[
-  {"elementType": "geometry", "stylers": [{"color": "#0B0B0C"}]},
-  {"elementType": "labels.text.fill", "stylers": [{"color": "#8B8D88"}]},
-  {"elementType": "labels.text.stroke", "stylers": [{"color": "#0B0B0C"}]},
-  {"featureType": "administrative", "elementType": "geometry", "stylers": [{"color": "#232528"}]},
-  {"featureType": "poi", "elementType": "geometry", "stylers": [{"color": "#141516"}]},
-  {"featureType": "road", "elementType": "geometry", "stylers": [{"color": "#1C1D1F"}]},
-  {"featureType": "road", "elementType": "geometry.stroke", "stylers": [{"color": "#232528"}]},
-  {"featureType": "water", "elementType": "geometry", "stylers": [{"color": "#111822"}]}
-]
-''';
+  final String _geoapifyApiKey;
 
-  CameraPosition initialCameraPosition({double? latitude, double? longitude}) {
-    if (latitude != null && longitude != null) {
-      return CameraPosition(
-        target: LatLng(latitude, longitude),
-        zoom: defaultZoom,
-      );
+  bool get hasGeoapifyKey => _geoapifyApiKey.trim().isNotEmpty;
+
+  /// Tile URL gelap Geoapify Dark Matter jika API key diisi,
+  /// atau fallback ke OpenStreetMap standar jika key kosong.
+  String get tileUrlTemplate {
+    if (hasGeoapifyKey) {
+      return 'https://maps.geoapify.com/v1/tile/dark-matter-dark-grey/{z}/{x}/{y}.png?apiKey=${_geoapifyApiKey.trim()}';
     }
-    return const CameraPosition(
-      target: defaultCenter,
-      zoom: defaultZoom,
-    );
+    return 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+  }
+
+  LatLng initialCenter({double? latitude, double? longitude}) {
+    if (latitude != null && longitude != null) {
+      return LatLng(latitude, longitude);
+    }
+    return defaultCenter;
   }
 
   Future<bool> openInExternalMaps({

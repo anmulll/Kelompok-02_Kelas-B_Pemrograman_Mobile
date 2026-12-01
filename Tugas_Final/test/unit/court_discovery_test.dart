@@ -3,6 +3,7 @@ import 'package:courtmate/models/court_model.dart';
 import 'package:courtmate/providers/court_provider.dart';
 import 'package:courtmate/services/court_repository.dart';
 import 'package:courtmate/services/location_service.dart';
+import 'package:courtmate/services/maps_service.dart';
 import 'package:courtmate/services/places_service.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -29,19 +30,45 @@ class _FakeLocationService extends LocationService {
 }
 
 void main() {
-  group('PlacesService & CourtRepository', () {
-    test('FR-006: hasil Google Places selalu berstatus belum dapat dibooking', () async {
-      final client = MockClient((_) async {
+  group('MapsService & PlacesService (Geoapify + Nominatim)', () {
+    test('MapsService memakai pusat default Makassar dan tile Geoapify/OSM', () {
+      expect(MapsService.defaultCenter.latitude, closeTo(-5.1343, 0.0001));
+      expect(MapsService.defaultCenter.longitude, closeTo(119.4882, 0.0001));
+
+      final withKey = MapsService(geoapifyApiKey: 'geo-key-123');
+      expect(withKey.hasGeoapifyKey, isTrue);
+      expect(withKey.tileUrlTemplate, contains('maps.geoapify.com'));
+      expect(withKey.tileUrlTemplate, contains('apiKey=geo-key-123'));
+
+      final withoutKey = MapsService(geoapifyApiKey: '');
+      expect(withoutKey.hasGeoapifyKey, isFalse);
+      expect(
+        withoutKey.tileUrlTemplate,
+        'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+      );
+    });
+
+    test('FR-006: hasil Geoapify Places selalu berstatus belum dapat dibooking', () async {
+      late Uri capturedUri;
+      final client = MockClient((request) async {
+        capturedUri = request.url;
         return http.Response(
           jsonEncode({
-            'status': 'OK',
-            'results': [
+            'type': 'FeatureCollection',
+            'features': [
               {
-                'place_id': 'place_123',
-                'name': 'Lapangan Futsal Merdeka',
-                'formatted_address': 'Jl. Merdeka No. 1',
+                'type': 'Feature',
+                'properties': {
+                  'place_id': 'geo_place_123',
+                  'name': 'Lapangan Futsal Merdeka',
+                  'formatted': 'Jl. Merdeka No. 1, Makassar',
+                  'lat': -5.1343,
+                  'lon': 119.4882,
+                  'categories': ['sport.sports_centre'],
+                },
                 'geometry': {
-                  'location': {'lat': -6.97, 'lng': 107.63},
+                  'type': 'Point',
+                  'coordinates': [119.4882, -5.1343],
                 },
               },
             ],
@@ -53,11 +80,44 @@ void main() {
       final service = PlacesService(httpClient: client, apiKey: 'test-key');
       final results = await service.searchSportsPlaces(query: 'futsal');
 
+      expect(capturedUri.host, 'api.geoapify.com');
+      expect(
+        capturedUri.queryParameters['categories'],
+        'sport.sports_centre,sport.pitch,sport.stadium',
+      );
       expect(results, hasLength(1));
-      expect(results.first.placeId, 'place_123');
+      expect(results.first.placeId, 'geo_place_123');
       expect(results.first.canBeBooked, isFalse);
       expect(results.first.isGooglePlaceOnly, isTrue);
       expect(results.first.sportTypes, contains('Futsal'));
+    });
+
+    test('PlacesService fallback ke OSM Nominatim saat GEOAPIFY_API_KEY kosong', () async {
+      late Uri capturedUri;
+      final client = MockClient((request) async {
+        capturedUri = request.url;
+        return http.Response(
+          jsonEncode([
+            {
+              'place_id': 98765,
+              'name': 'GOR Badminton Makassar',
+              'display_name': 'GOR Badminton Makassar, Panakkukang, Makassar',
+              'lat': '-5.1400',
+              'lon': '119.4500',
+            },
+          ]),
+          200,
+        );
+      });
+
+      final service = PlacesService(httpClient: client, apiKey: '');
+      final results = await service.searchSportsPlaces(query: 'badminton');
+
+      expect(capturedUri.host, 'nominatim.openstreetmap.org');
+      expect(results, hasLength(1));
+      expect(results.first.placeId, 'osm_98765');
+      expect(results.first.canBeBooked, isFalse);
+      expect(results.first.sportTypes, contains('Badminton'));
     });
 
     test('CT-07: PlacesService melempar PlacesServiceException saat HTTP error', () async {
