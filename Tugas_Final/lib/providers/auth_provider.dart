@@ -8,9 +8,16 @@ import '../services/auth_service.dart';
 import '../services/firebase_bootstrap.dart';
 
 class AuthProvider extends ChangeNotifier {
-  AuthProvider({AuthService? authService})
-    : _authService = authService ?? AuthService() {
-    if (FirebaseBootstrap.isInitialized) {
+  AuthProvider({
+    AuthService? authService,
+    bool? listenToAuthStateChanges,
+    bool? firebaseInitialized,
+  }) : _authService = authService ?? AuthService(),
+       _firebaseInitializedOverride = firebaseInitialized {
+    final shouldListen =
+        listenToAuthStateChanges ?? FirebaseBootstrap.isInitialized;
+
+    if (shouldListen) {
       _isSessionReady = false;
       _authSubscription = _authService.authStateChanges.listen(
         _handleAuthStateChanged,
@@ -22,6 +29,11 @@ class AuthProvider extends ChangeNotifier {
   }
 
   final AuthService _authService;
+
+  final bool? _firebaseInitializedOverride;
+
+  bool get _firebaseInitialized =>
+      _firebaseInitializedOverride ?? FirebaseBootstrap.isInitialized;
 
   StreamSubscription<User?>? _authSubscription;
 
@@ -88,11 +100,8 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<bool> signIn({
-    required String email,
-    required String password,
-  }) async {
-    if (!FirebaseBootstrap.isInitialized) {
+  Future<bool> signIn({required String email, required String password}) async {
+    if (!_firebaseInitialized) {
       _errorMessage = FirebaseBootstrap.configurationHint;
       notifyListeners();
       return false;
@@ -124,7 +133,7 @@ class AuthProvider extends ChangeNotifier {
     required String password,
     String? phone,
   }) async {
-    if (!FirebaseBootstrap.isInitialized) {
+    if (!_firebaseInitialized) {
       _errorMessage = FirebaseBootstrap.configurationHint;
       notifyListeners();
       return false;
@@ -185,7 +194,7 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> signOut() async {
-    if (FirebaseBootstrap.isInitialized) {
+    if (_firebaseInitialized) {
       await _authService.signOut();
     }
 

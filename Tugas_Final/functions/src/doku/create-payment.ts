@@ -134,11 +134,13 @@ export interface CreateDokuPaymentOutput {
  * - Menyelaraskan masa berlaku invoice DOKU dengan sisa `holdExpiresAt` (Bab 10).
  * - Mengembalikan `paymentUrl` (dan `checkoutUrl`) tanpa pernah mengekspos Secret Key.
  */
+
 export async function executeCreateDokuPayment(
   store: BackendStore,
   gateway: DokuCheckoutGateway,
   input: CreateDokuPaymentInput,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  getCurrentTime: () => number = () => nowMs
 ): Promise<CreateDokuPaymentOutput> {
   if (!input.uid) {
     throw new HttpsError("unauthenticated", "Pengguna wajib login terlebih dahulu.");
@@ -149,7 +151,10 @@ export async function executeCreateDokuPayment(
     throw new HttpsError("invalid-argument", "bookingId wajib diisi.");
   }
 
-  // Tahap 1: Validasi kepemilikan, status booking, hold aktif, & reuse payment bila sudah dibuat
+  const paymentId = store.newId("payments");
+  const sanitizedPrefix = paymentId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 24);
+  const providerOrderId = `CM-${sanitizedPrefix}`;
+
   const precheck = await store.runTransaction(async (tx) => {
     const user = await tx.getUser(input.uid);
     if (user && !user.isActive) {
@@ -174,6 +179,7 @@ export async function executeCreateDokuPayment(
       tx.getSlot(booking.slotId),
       tx.getCourt(booking.courtId),
     ]);
+
     const holdExpiresAtMs = slot?.holdExpiresAtMs ?? 0;
     if (!slot || slot.bookingId !== bookingId || holdExpiresAtMs <= nowMs) {
       throw new HttpsError("deadline-exceeded", "Masa hold slot telah berakhir.");
@@ -181,29 +187,60 @@ export async function executeCreateDokuPayment(
 
     if (booking.paymentId) {
       const existingPayment = await tx.getPayment(booking.paymentId);
-      if (
-        existingPayment &&
-        existingPayment.paymentStatus === "pending" &&
-        existingPayment.checkoutUrl
-      ) {
-        return {
-          existing: {
-            paymentId: existingPayment.id,
-            providerOrderId: existingPayment.providerOrderId,
-            paymentUrl: existingPayment.checkoutUrl,
-            checkoutUrl: existingPayment.checkoutUrl,
-            expiresAt: new Date(holdExpiresAtMs).toISOString(),
-          },
-          booking,
-          user,
-          courtName: court?.name ?? "Lapangan CourtMate",
-          holdExpiresAtMs,
-        };
+
+      if (existingPayment) {
+        if (
+          existingPayment.paymentStatus === "pending" &&
+          existingPayment.checkoutUrl
+        ) {
+          return {
+            kind: "existing" as const,
+            output: {
+              paymentId: existingPayment.id,
+              providerOrderId: existingPayment.providerOrderId,
+              paymentUrl: existingPayment.checkoutUrl,
+              checkoutUrl: existingPayment.checkoutUrl,
+              expiresAt: new Date(holdExpiresAtMs).toISOString(),
+            },
+          };
+        }
+
+        if (
+          existingPayment.paymentStatus === "created" ||
+          existingPayment.paymentStatus === "pending"
+        ) {
+          throw new HttpsError(
+            "failed-precondition",
+            "Pembayaran sedang diproses. Silakan coba beberapa saat lagi."
+          );
+        }
       }
     }
 
+    tx.savePayment({
+      id: paymentId,
+      bookingId,
+      userId: input.uid,
+      provider: "doku",
+      providerOrderId,
+      amount: booking.amount,
+      currency: booking.currency,
+      paymentStatus: "created",
+      checkoutUrl: "",
+      providerTransactionId: null,
+      createdAtMs: nowMs,
+      updatedAtMs: nowMs,
+      paidAtMs: null,
+    });
+
+   tx.saveBooking({
+      ...booking,
+      paymentId,
+      updatedAtMs: nowMs,
+    });
+
     return {
-      existing: null,
+      kind: "reserved" as const,
       booking,
       user,
       courtName: court?.name ?? "Lapangan CourtMate",
@@ -211,18 +248,15 @@ export async function executeCreateDokuPayment(
     };
   });
 
-  if (precheck.existing) {
-    return precheck.existing;
+  if (precheck.kind === "existing") {
+    return precheck.output;
   }
 
   const remainingHoldMinutes = Math.max(
     1,
     Math.ceil((precheck.holdExpiresAtMs - nowMs) / 60_000)
   );
-  const sanitizedPrefix = bookingId.replace(/[^a-zA-Z0-9]/g, "").slice(0, 12);
-  const providerOrderId = `CM-${sanitizedPrefix}-${nowMs}`;
 
-  // Tahap 2: Panggil DOKU Checkout API menggunakan Secret Manager / .secret.local
   const { paymentUrl } = await gateway.createCheckoutSession({
     providerOrderId,
     amount: precheck.booking.amount,
@@ -234,56 +268,104 @@ export async function executeCreateDokuPayment(
     itemName: `Booking ${precheck.courtName}`,
   });
 
-  const paymentId = store.newId("payments");
+  const finalNowMs = getCurrentTime();
 
-  // Tahap 3: Simpan record `payments` dan tautkan ke `bookings` secara atomik
-  return store.runTransaction(async (tx) => {
+  const finalization = await store.runTransaction(async (tx) => {
     const freshBooking = await tx.getBooking(bookingId);
-    const freshSlot = freshBooking ? await tx.getSlot(freshBooking.slotId) : null;
-    if (
-      !freshBooking ||
-      freshBooking.bookingStatus !== "pending_payment" ||
-      !freshSlot ||
-      freshSlot.bookingId !== bookingId ||
-      (freshSlot.holdExpiresAtMs ?? 0) <= nowMs
-    ) {
-      throw new HttpsError(
-        "deadline-exceeded",
-        "Masa hold slot berakhir saat membuat sesi pembayaran."
-      );
+    const payment = await tx.getPayment(paymentId);
+
+    if (!payment) {
+      throw new HttpsError("internal", "Reservasi payment tidak ditemukan.");
     }
 
-    tx.savePayment({
-      id: paymentId,
-      bookingId,
-      userId: input.uid,
-      provider: "doku",
-      providerOrderId,
-      amount: freshBooking.amount,
-      currency: freshBooking.currency,
-      paymentStatus: "pending",
-      checkoutUrl: paymentUrl,
-      providerTransactionId: null,
-      createdAtMs: nowMs,
-      updatedAtMs: nowMs,
-      paidAtMs: null,
-    });
+    const freshSlot = freshBooking
+      ? await tx.getSlot(freshBooking.slotId)
+      : null;
 
-    tx.saveBooking({
-      ...freshBooking,
-      paymentId,
-      updatedAtMs: nowMs,
-    });
+    const holdStillActive =
+      !!freshSlot &&
+      freshSlot.status === "held" &&
+      freshSlot.bookingId === bookingId &&
+      (freshSlot.holdExpiresAtMs ?? 0) > finalNowMs;
 
-    return {
-      paymentId,
-      providerOrderId,
-      paymentUrl,
-      checkoutUrl: paymentUrl,
-      expiresAt: new Date(freshSlot.holdExpiresAtMs!).toISOString(),
-    };
+    const bookingStillValid =
+      !!freshBooking &&
+      freshBooking.bookingStatus === "pending_payment" &&
+      freshBooking.paymentId === paymentId &&
+      holdStillActive;
+
+    if (
+      bookingStillValid &&
+      payment.paymentStatus === "created"
+    ) {
+      tx.savePayment({
+        ...payment,
+        paymentStatus: "pending",
+        checkoutUrl: paymentUrl,
+        updatedAtMs: finalNowMs,
+      });
+
+      return {
+        kind: "ready" as const,
+        output: {
+          paymentId,
+          providerOrderId,
+          paymentUrl,
+          checkoutUrl: paymentUrl,
+          expiresAt: new Date(freshSlot!.holdExpiresAtMs!).toISOString(),
+        },
+      };
+    }
+
+    if (
+      payment.paymentStatus === "created" &&
+      freshBooking?.bookingStatus === "pending_payment" &&
+      freshBooking.paymentId === paymentId &&
+      freshSlot?.status === "held" &&
+      freshSlot.bookingId === bookingId &&
+      (freshSlot.holdExpiresAtMs ?? 0) <= finalNowMs
+    ) {
+      tx.savePayment({
+        ...payment,
+        paymentStatus: "expired",
+        checkoutUrl: paymentUrl,
+        updatedAtMs: finalNowMs,
+      });
+
+      tx.saveBooking({
+        ...freshBooking,
+        bookingStatus: "expired",
+        updatedAtMs: finalNowMs,
+      });
+
+      tx.saveSlot({
+        ...freshSlot,
+        status: "available",
+        bookingId: null,
+        holdExpiresAtMs: null,
+        updatedAtMs: finalNowMs,
+      });
+    } else {
+      tx.savePayment({
+        ...payment,
+        checkoutUrl: paymentUrl,
+        updatedAtMs: finalNowMs,
+      });
+    }
+
+    return { kind: "stale" as const };
   });
+
+  if (finalization.kind === "stale") {
+    throw new HttpsError(
+      "failed-precondition",
+      "Status booking atau payment berubah saat sesi DOKU dibuat. Pembayaran memerlukan pemeriksaan lebih lanjut."
+    );
+  }
+
+  return finalization.output;
 }
+
 
 export const createDokuPayment = onCall(
   { secrets: [dokuClientId, dokuSecretKey] },
@@ -296,9 +378,15 @@ export const createDokuPayment = onCall(
       dokuClientId.value(),
       dokuSecretKey.value()
     );
-    return executeCreateDokuPayment(store, gateway, {
-      uid: request.auth.uid,
-      bookingId: request.data?.bookingId,
-    });
+        return executeCreateDokuPayment(
+      store,
+      gateway,
+      {
+        uid: request.auth.uid,
+        bookingId: request.data?.bookingId,
+      },
+      Date.now(),
+      () => Date.now()
+    );
   }
 );

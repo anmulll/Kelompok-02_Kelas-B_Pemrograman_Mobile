@@ -39,7 +39,6 @@ dependencies:
   firebase_auth: ^7.1.0
   cloud_firestore: ^7.2.0
   cloud_functions: ^7.1.0
-  google_maps_flutter: ^2.19.0
   geolocator: ^14.1.2
   url_launcher: ^6.3.3
   intl: ^0.20.3
@@ -53,13 +52,16 @@ dependencies:
 dev_dependencies:
   flutter_test:
     sdk: flutter
+  flutter_lints: ^6.0.0
+
+dependency_overrides:
+  path_provider_android: 2.2.23
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
   # activated in the `analysis_options.yaml` file located at the root of your
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
-  flutter_lints: ^6.0.0
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

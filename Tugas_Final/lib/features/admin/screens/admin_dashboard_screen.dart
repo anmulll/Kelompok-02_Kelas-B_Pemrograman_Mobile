@@ -1,9 +1,15 @@
-import 'package:flutter/material.dart';
+﻿import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/routes/app_routes.dart';
 import '../../../providers/auth_provider.dart';
 import 'manage_courts_screen.dart';
+import 'admin_reservations_screen.dart';
+import 'admin_schedule_screen.dart';
+import '../../../models/booking_model.dart';
+import '../../../models/court_model.dart';
+import '../../../models/slot_model.dart';
+import '../../../services/court_repository.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -15,6 +21,21 @@ class AdminDashboardScreen extends StatefulWidget {
 class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   int _selectedIndex = 0;
 
+  final CourtRepository _courtRepository = CourtRepository();
+
+  late final Stream<List<BookingModel>> _bookingsStream;
+  late final Stream<List<CourtModel>> _courtsStream;
+  late final Stream<List<SlotModel>> _slotsStream;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _bookingsStream = _courtRepository.watchAllBookingsForAdmin();
+    _courtsStream = _courtRepository.watchAllCourtsForAdmin();
+    _slotsStream = _courtRepository.watchAllSlotsForDate(date: DateTime.now());
+  }
+
   static const Color backgroundColor = Color(0xFF0B0B0C);
   static const Color surfaceColor = Color(0xFF141516);
   static const Color elevatedColor = Color(0xFF1C1D1F);
@@ -24,30 +45,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
   static const Color borderColor = Color(0xFF232528);
   static const Color orangeColor = Color(0xFFF5A65B);
   static const Color errorColor = Color(0xFFF2705B);
-
-  final List<Map<String, dynamic>> _reservations = [
-    {
-      'court': 'Arena Futsal Merdeka',
-      'customer': 'Budi S.',
-      'time': '19:00–20:00',
-      'status': 'Terkonfirmasi',
-      'statusType': 'success',
-    },
-    {
-      'court': 'GOR Badminton Nusantara',
-      'customer': 'Dina L.',
-      'time': '16:00–17:00',
-      'status': 'Menunggu Bayar',
-      'statusType': 'warning',
-    },
-    {
-      'court': 'Tenis Club Senayan',
-      'customer': 'Raka P.',
-      'time': '08:00–09:00',
-      'status': 'Dibatalkan',
-      'statusType': 'error',
-    },
-  ];
 
   Widget _buildMetricCard({
     required String title,
@@ -138,7 +135,48 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
   }
 
-  Widget _buildReservationItem(Map<String, dynamic> reservation) {
+  Widget _buildReservationItem(BookingModel booking) {
+    final courtName = booking.courtName ?? booking.courtId;
+    final customerId = booking.userId.length > 12
+        ? '${booking.userId.substring(0, 8)}...'
+        : booking.userId;
+
+    final time =
+        '${booking.startAt.hour.toString().padLeft(2, '0')}:'
+        '${booking.startAt.minute.toString().padLeft(2, '0')} - '
+        '${booking.endAt.hour.toString().padLeft(2, '0')}:'
+        '${booking.endAt.minute.toString().padLeft(2, '0')}';
+
+    final String status;
+    final String statusType;
+
+    switch (booking.bookingStatus) {
+      case BookingStatus.confirmed:
+        status = 'Terkonfirmasi';
+        statusType = 'success';
+        break;
+      case BookingStatus.pendingPayment:
+        status = 'Menunggu';
+        statusType = 'warning';
+        break;
+      case BookingStatus.paymentFailed:
+        status = 'Gagal';
+        statusType = 'error';
+        break;
+      case BookingStatus.expired:
+        status = 'Kedaluwarsa';
+        statusType = 'error';
+        break;
+      case BookingStatus.cancelled:
+        status = 'Dibatalkan';
+        statusType = 'error';
+        break;
+      case BookingStatus.completed:
+        status = 'Selesai';
+        statusType = 'success';
+        break;
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: Row(
@@ -163,7 +201,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  reservation['court'],
+                  courtName,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -174,20 +212,137 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  '${reservation['customer']} · ${reservation['time']}',
+                  '$customerId Â· $time',
                   style: const TextStyle(color: secondaryColor, fontSize: 11),
                 ),
               ],
             ),
           ),
           const SizedBox(width: 8),
-          _buildStatusBadge(reservation['status'], reservation['statusType']),
+          _buildStatusBadge(status, statusType),
         ],
       ),
     );
   }
 
   Widget _buildDashboardContent() {
+    return StreamBuilder<List<BookingModel>>(
+      stream: _bookingsStream,
+      builder: (context, bookingsSnapshot) {
+        if (bookingsSnapshot.hasError) {
+          return _buildDashboardError('Gagal memuat data booking.');
+        }
+
+        if (!bookingsSnapshot.hasData) {
+          return _buildDashboardLoading();
+        }
+
+        return StreamBuilder<List<CourtModel>>(
+          stream: _courtsStream,
+          builder: (context, courtsSnapshot) {
+            if (courtsSnapshot.hasError) {
+              return _buildDashboardError('Gagal memuat data lapangan.');
+            }
+
+            if (!courtsSnapshot.hasData) {
+              return _buildDashboardLoading();
+            }
+
+            return StreamBuilder<List<SlotModel>>(
+              stream: _slotsStream,
+              builder: (context, slotsSnapshot) {
+                if (slotsSnapshot.hasError) {
+                  return _buildDashboardError('Gagal memuat data slot.');
+                }
+
+                if (!slotsSnapshot.hasData) {
+                  return _buildDashboardLoading();
+                }
+
+                return _buildDashboardData(
+                  bookings: bookingsSnapshot.data!,
+                  courts: courtsSnapshot.data!,
+                  slots: slotsSnapshot.data!,
+                );
+              },
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildDashboardLoading() {
+    return const Center(child: CircularProgressIndicator(color: primaryColor));
+  }
+
+  Widget _buildDashboardError(String message) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.error_outline, color: errorColor, size: 40),
+            const SizedBox(height: 12),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: textColor, fontSize: 14),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDashboardData({
+    required List<BookingModel> bookings,
+    required List<CourtModel> courts,
+    required List<SlotModel> slots,
+  }) {
+    final latestBookings = [...bookings]
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+
+    final reservations = latestBookings.take(5).toList();
+
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final tomorrowStart = todayStart.add(const Duration(days: 1));
+
+    final todayBookings = bookings.where((booking) {
+      return !booking.createdAt.isBefore(todayStart) &&
+          booking.createdAt.isBefore(tomorrowStart);
+    }).length;
+
+    final confirmedBookings = bookings.where((booking) {
+      return booking.bookingStatus == BookingStatus.confirmed;
+    }).toList();
+
+    final totalRevenue = confirmedBookings.fold<int>(
+      0,
+      (total, booking) => total + booking.amount,
+    );
+
+    final activeCourts = courts.where((court) {
+      return court.isActive &&
+          court.verificationStatus == CourtVerificationStatus.verified;
+    }).length;
+
+    final operationalSlots = slots.where((slot) {
+      return slot.status == SlotStatus.available ||
+          slot.status == SlotStatus.held ||
+          slot.status == SlotStatus.booked;
+    }).toList();
+
+    final bookedSlots = operationalSlots.where((slot) {
+      return slot.status == SlotStatus.booked;
+    }).length;
+
+    final occupancy = operationalSlots.isEmpty
+        ? null
+        : (bookedSlots / operationalSlots.length * 100).round();
+
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
@@ -201,26 +356,29 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           children: [
             _buildMetricCard(
               title: 'Booking Hari Ini',
-              value: '18',
-              subtitle: '+4 dari kemarin',
+              value: todayBookings.toString(),
+              subtitle: 'Booking dibuat hari ini',
               icon: Icons.calendar_today_outlined,
             ),
             _buildMetricCard(
               title: 'Transaksi Lunas',
-              value: 'Rp 2,4 jt',
-              subtitle: '16 terkonfirmasi',
+              value: _formatRupiah(totalRevenue),
+              subtitle: '${confirmedBookings.length} terkonfirmasi',
               icon: Icons.payments_outlined,
             ),
             _buildMetricCard(
               title: 'Lapangan Aktif',
-              value: '4 / 5',
-              subtitle: '1 nonaktif',
+              value: '$activeCourts / ${courts.length}',
+              subtitle:
+                  '${courts.length - activeCourts} tidak aktif / belum verified',
               icon: Icons.stadium_outlined,
             ),
             _buildMetricCard(
               title: 'Tingkat Okupansi',
-              value: '78%',
-              subtitle: 'Puncak 19:00',
+              value: occupancy == null ? 'â€”' : '$occupancy%',
+              subtitle: occupancy == null
+                  ? 'Belum ada slot operasional'
+                  : '$bookedSlots / ${operationalSlots.length} slot terisi',
               icon: Icons.trending_up,
             ),
           ],
@@ -265,20 +423,43 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 ],
               ),
               const SizedBox(height: 8),
-              ...List.generate(_reservations.length, (index) {
-                return Column(
-                  children: [
-                    _buildReservationItem(_reservations[index]),
-                    if (index != _reservations.length - 1)
-                      const Divider(color: borderColor, height: 1),
-                  ],
-                );
-              }),
+              if (reservations.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: Center(
+                    child: Text(
+                      'Belum ada reservasi.',
+                      style: TextStyle(color: secondaryColor, fontSize: 12),
+                    ),
+                  ),
+                )
+              else
+                ...reservations.asMap().entries.map((entry) {
+                  final index = entry.key;
+                  final booking = entry.value;
+
+                  return Column(
+                    children: [
+                      _buildReservationItem(booking),
+                      if (index != reservations.length - 1)
+                        const Divider(color: borderColor, height: 1),
+                    ],
+                  );
+                }),
             ],
           ),
         ),
       ],
     );
+  }
+
+  String _formatRupiah(int amount) {
+    final formatted = amount.toString().replaceAllMapped(
+      RegExp(r'(\d)(?=(\d{3})+$)'),
+      (match) => '${match[1]}.',
+    );
+
+    return 'Rp $formatted';
   }
 
   Widget _buildPlaceholderContent() {
@@ -508,10 +689,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           ? _buildDashboardContent()
           : _selectedIndex == 1
           ? const ManageCourtsScreen()
+          : _selectedIndex == 2
+          ? const AdminScheduleScreen()
+          : _selectedIndex == 3
+          ? const AdminReservationsScreen()
           : _buildPlaceholderContent(),
       bottomNavigationBar: _buildBottomNavigation(),
     );
   }
+
   void _showLogoutConfirmation(BuildContext context) {
     showDialog<void>(
       context: context,
@@ -528,10 +714,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text(
-              'Batal',
-              style: TextStyle(color: secondaryColor),
-            ),
+            child: const Text('Batal', style: TextStyle(color: secondaryColor)),
           ),
           TextButton(
             onPressed: () async {
@@ -546,10 +729,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                 );
               }
             },
-            child: const Text(
-              'Keluar',
-              style: TextStyle(color: errorColor),
-            ),
+            child: const Text('Keluar', style: TextStyle(color: errorColor)),
           ),
         ],
       ),
