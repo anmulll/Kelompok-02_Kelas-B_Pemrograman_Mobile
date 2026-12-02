@@ -4,12 +4,15 @@ import 'package:uuid/uuid.dart';
 import '../core/constants/app_constants.dart';
 import '../core/utils/currency_formatter.dart';
 import '../models/booking_model.dart';
+import '../models/court_model.dart';
 import '../models/invitation_model.dart';
 import '../models/payment_model.dart';
 import '../models/slot_model.dart';
+import '../models/user_model.dart';
 import '../services/booking_service.dart';
 import '../services/firebase_bootstrap.dart';
 import '../services/payment_service.dart';
+import '../services/push_notification_service.dart';
 
 /// State management utama Modul Anmul (Booking, DOKU Checkout, Riwayat, Pembatalan, Undangan).
 /// Mendukung dua mode secara transparan:
@@ -38,6 +41,7 @@ class BookingProvider extends ChangeNotifier {
   String _selectedCourtName = 'GOR Kampus Arena';
   DateTime _selectedDate = _stripTime(DateTime.now());
   String? _selectedSlotId;
+  SlotModel? _preselectedSlot;
   BookingStatus? _historyFilter;
 
   List<SlotModel> _slots = [];
@@ -46,11 +50,23 @@ class BookingProvider extends ChangeNotifier {
   List<InvitationModel> _sentInvitations = [];
   List<NotificationModel> _notifications = [];
 
+  String? _boundUserId;
+  bool _hasInitialBookingsSnapshot = false;
+  bool _hasInitialSentInvitesSnapshot = false;
+  bool _hasInitialNotificationsSnapshot = false;
+  bool _hasInitialReceivedInvitesSnapshot = false;
+  final Map<String, BookingStatus> _knownBookingStatuses =
+      <String, BookingStatus>{};
+  final Map<String, InvitationStatus> _knownSentInviteStatuses =
+      <String, InvitationStatus>{};
+  final Set<String> _knownNotificationIds = <String>{};
+  final Set<String> _knownReceivedInviteIds = <String>{};
   String? _activeBookingId;
   BookingModel? _watchedActiveBooking;
   PaymentModel? _watchedActivePayment;
   DokuPaymentSession? _activePaymentSession;
   bool _hasOpenedCheckoutBrowser = false;
+  bool _isCheckingPaymentStatus = false;
   bool _isSubmitting = false;
   String? _errorMessage;
 
@@ -70,6 +86,7 @@ class BookingProvider extends ChangeNotifier {
   bool get isSubmitting => _isSubmitting;
   String? get errorMessage => _errorMessage;
   bool get hasOpenedCheckoutBrowser => _hasOpenedCheckoutBrowser;
+  bool get isCheckingPaymentStatus => _isCheckingPaymentStatus;
   DokuPaymentSession? get activePaymentSession => _activePaymentSession;
   PaymentModel? get activePayment => _watchedActivePayment;
 
@@ -87,6 +104,9 @@ class BookingProvider extends ChangeNotifier {
 
   SlotModel? get selectedSlot {
     if (_selectedSlotId == null) return null;
+    if (_preselectedSlot != null && _preselectedSlot!.id == _selectedSlotId) {
+      return _preselectedSlot;
+    }
     for (final s in _slots) {
       if (s.id == _selectedSlotId) return s;
     }
@@ -226,6 +246,21 @@ class BookingProvider extends ChangeNotifier {
     });
   }
 
+  /// Dipanggil saat membuka `/booking` dari `SlotSelectionScreen` milik Caca
+  /// dengan membawa `court` dan `slot` yang sudah dipilih agar tidak memilih 2x.
+  void applyPreselectedCourtAndSlot({
+    required CourtModel court,
+    required SlotModel slot,
+  }) {
+    _selectedCourtId = court.id;
+    _selectedCourtName = court.name;
+    _selectedDate = _stripTime(slot.startAt);
+    _preselectedSlot = slot;
+    _selectedSlotId = slot.id;
+    _errorMessage = null;
+    notifyListeners();
+  }
+
   /// Dipanggil saat membuka halaman pemilihan slot dari modul Caca (`courtId`, `courtName`).
   void setCourtContext({
     required String courtId,
@@ -237,6 +272,7 @@ class BookingProvider extends ChangeNotifier {
     if (date != null) {
       _selectedDate = _stripTime(date);
     }
+    _preselectedSlot = null;
     _selectedSlotId = null;
     _errorMessage = null;
     _loadSlots();
@@ -273,56 +309,173 @@ class BookingProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Sinkronisasi otomatis dari `ChangeNotifierProxyProvider<AuthProvider, BookingProvider>`.
+  void syncAuthUser(UserModel? user) {
+    if (isUsingLocalSandbox) return;
+    if (user == null) {
+      if (_boundUserId != null) {
+        unbindUserStreams(notify: false);
+      }
+      return;
+    }
+    if (_boundUserId == user.uid) return;
+    bindUserStreams(user.uid, email: user.email);
+  }
+
   /// Menghubungkan seluruh stream real-time Firestore milik pengguna yang login
   /// (`bookings`, `invitations` masuk & terkirim, serta `notifications`).
   void bindUserStreams(String userId, {String? email}) {
     if (isUsingLocalSandbox) return;
+    _boundUserId = userId;
 
     _bookingsSub?.cancel();
+    _hasInitialBookingsSnapshot = false;
+    _knownBookingStatuses.clear();
     _bookingsSub = _bookingService.watchUserBookings(userId).listen((items) {
+      if (!_hasInitialBookingsSnapshot) {
+        _hasInitialBookingsSnapshot = true;
+        for (final b in items) {
+          _knownBookingStatuses[b.id] = b.bookingStatus;
+        }
+      } else {
+        for (final b in items) {
+          final prev = _knownBookingStatuses[b.id];
+          _knownBookingStatuses[b.id] = b.bookingStatus;
+          if (prev == BookingStatus.pendingPayment &&
+              b.bookingStatus == BookingStatus.expired) {
+            PushNotificationService.instance.showLocalNotification(
+              title: 'Waktu Hold Berakhir',
+              body:
+                  'Reservasi ${b.courtName ?? b.courtId} kedaluwarsa dan slot telah dilepas kembali.',
+            );
+          } else if (prev == BookingStatus.pendingPayment &&
+              b.bookingStatus == BookingStatus.paymentFailed) {
+            PushNotificationService.instance.showLocalNotification(
+              title: 'Pembayaran Gagal',
+              body:
+                  'Pembayaran untuk ${b.courtName ?? b.courtId} tidak berhasil diproses. Silakan coba lagi.',
+            );
+          }
+        }
+      }
       _bookings = items;
       notifyListeners();
     });
 
     _sentInvitesSub?.cancel();
+    _hasInitialSentInvitesSnapshot = false;
+    _knownSentInviteStatuses.clear();
     _sentInvitesSub = _bookingService.watchSentInvitations(userId).listen((
       items,
     ) {
+      if (!_hasInitialSentInvitesSnapshot) {
+        _hasInitialSentInvitesSnapshot = true;
+        for (final inv in items) {
+          _knownSentInviteStatuses[inv.id] = inv.status;
+        }
+      } else {
+        for (final inv in items) {
+          final prev = _knownSentInviteStatuses[inv.id];
+          _knownSentInviteStatuses[inv.id] = inv.status;
+          if (prev == InvitationStatus.pending &&
+              inv.status == InvitationStatus.accepted) {
+            PushNotificationService.instance.showLocalNotification(
+              title: 'Undangan Diterima!',
+              body:
+                  '${inv.recipientIdentifier} menerima undangan bermain di ${inv.courtName ?? 'CourtMate'}.',
+            );
+          } else if (prev == InvitationStatus.pending &&
+              inv.status == InvitationStatus.rejected) {
+            PushNotificationService.instance.showLocalNotification(
+              title: 'Undangan Ditolak',
+              body:
+                  '${inv.recipientIdentifier} menolak undangan bermain di ${inv.courtName ?? 'CourtMate'}.',
+            );
+          }
+        }
+      }
       _sentInvitations = items;
       notifyListeners();
     });
 
     _notificationsSub?.cancel();
+    _hasInitialNotificationsSnapshot = false;
+    _knownNotificationIds.clear();
     _notificationsSub = _bookingService.watchUserNotifications(userId).listen((
       items,
     ) {
+      if (!_hasInitialNotificationsSnapshot) {
+        _hasInitialNotificationsSnapshot = true;
+        _knownNotificationIds.addAll(items.map((n) => n.id));
+      } else {
+        for (final item in items) {
+          if (_knownNotificationIds.add(item.id) && !item.isRead) {
+            PushNotificationService.instance.showLocalNotification(
+              title: item.title,
+              body: item.body,
+            );
+          }
+        }
+      }
       _notifications = items;
       notifyListeners();
     });
 
     _receivedInvitesSub?.cancel();
+    _hasInitialReceivedInvitesSnapshot = false;
+    _knownReceivedInviteIds.clear();
     if (email != null && email.trim().isNotEmpty) {
       _receivedInvitesSub = _bookingService
           .watchReceivedInvitations(email)
           .listen((items) {
+            if (!_hasInitialReceivedInvitesSnapshot) {
+              _hasInitialReceivedInvitesSnapshot = true;
+              _knownReceivedInviteIds.addAll(items.map((inv) => inv.id));
+            } else {
+              for (final inv in items) {
+                if (_knownReceivedInviteIds.add(inv.id) &&
+                    inv.status == InvitationStatus.pending) {
+                  PushNotificationService.instance.showLocalNotification(
+                    title: 'Undangan Bermain Baru',
+                    body:
+                        '${inv.senderName ?? inv.senderId} mengundang Anda bermain di ${inv.courtName ?? 'CourtMate'}.',
+                  );
+                }
+              }
+            }
             _receivedInvitations = items;
             notifyListeners();
           });
     }
   }
 
-  void unbindUserStreams() {
+  void unbindUserStreams({bool notify = true}) {
+    _boundUserId = null;
+    _hasInitialBookingsSnapshot = false;
+    _hasInitialSentInvitesSnapshot = false;
+    _hasInitialNotificationsSnapshot = false;
+    _hasInitialReceivedInvitesSnapshot = false;
+    _knownBookingStatuses.clear();
+    _knownSentInviteStatuses.clear();
+    _knownNotificationIds.clear();
+    _knownReceivedInviteIds.clear();
     _bookingsSub?.cancel();
     _activeBookingSub?.cancel();
     _activePaymentSub?.cancel();
     _receivedInvitesSub?.cancel();
     _sentInvitesSub?.cancel();
     _notificationsSub?.cancel();
+    _bookings = [];
+    _receivedInvitations = [];
+    _sentInvitations = [];
+    _notifications = [];
     _watchedActiveBooking = null;
     _watchedActivePayment = null;
     _activeBookingId = null;
     _activePaymentSession = null;
-    notifyListeners();
+    if (notify) {
+      notifyListeners();
+    }
   }
 
   void _watchActiveBooking(String bookingId) {
@@ -458,6 +611,11 @@ class BookingProvider extends ChangeNotifier {
       if (session.paymentId.isNotEmpty) {
         _watchActivePayment(session.paymentId);
       }
+      PushNotificationService.instance.showLocalNotification(
+        title: 'Slot Dikunci (${AppConstants.defaultSlotHoldMinutes} Menit)',
+        body:
+            '$_selectedCourtName berhasil ditahan. Selesaikan pembayaran DOKU sebelum waktu hold berakhir.',
+      );
       return session;
     } catch (error) {
       _errorMessage =
@@ -480,6 +638,33 @@ class BookingProvider extends ChangeNotifier {
     _hasOpenedCheckoutBrowser = true;
     notifyListeners();
     return launched;
+  }
+
+  /// Memeriksa status pembayaran ke DOKU Status API melalui backend `reconcilePayment`
+  /// ketika pengguna kembali ke aplikasi atau menekan tombol "Cek Status Pembayaran".
+  /// Pada mode sandbox lokal tetap tidak mengubah status agar proteksi AT-11 terjaga.
+  Future<void> reconcileActivePayment() async {
+    if (_isCheckingPaymentStatus) return;
+    final booking = activeBooking;
+    if (booking == null ||
+        booking.bookingStatus != BookingStatus.pendingPayment) {
+      return;
+    }
+    if (isUsingLocalSandbox) {
+      return;
+    }
+
+    _isCheckingPaymentStatus = true;
+    notifyListeners();
+
+    try {
+      await _paymentService.reconcilePayment(bookingId: booking.id);
+    } catch (error) {
+      debugPrint('BookingProvider.reconcileActivePayment error: $error');
+    } finally {
+      _isCheckingPaymentStatus = false;
+      notifyListeners();
+    }
   }
 
   /// Khusus mode pratinjau lokal tanpa server: menyimulasikan masuknya webhook DOKU ke backend
@@ -645,6 +830,10 @@ class BookingProvider extends ChangeNotifier {
         recipientEmail: email,
         courtName: booking.courtName,
         scheduleLabel: scheduleLabel,
+      );
+      PushNotificationService.instance.showLocalNotification(
+        title: 'Undangan Terkirim',
+        body: 'Undangan bermain berhasil dikirim ke $email.',
       );
       return true;
     } catch (error) {

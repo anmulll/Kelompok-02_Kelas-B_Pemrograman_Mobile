@@ -1,4 +1,5 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+﻿import 'package:cloud_firestore/cloud_firestore.dart';
+
 import '../core/constants/app_constants.dart';
 import '../models/booking_model.dart';
 import '../models/court_model.dart';
@@ -30,6 +31,54 @@ class FirestoreService {
           .map((doc) => CourtModel.fromMap(doc.data(), id: doc.id))
           .toList(),
     );
+  }
+
+  /// Mengamati seluruh data lapangan untuk halaman Admin.
+  Stream<List<CourtModel>> watchAllCourtsForAdmin() {
+    return _db.collection(AppConstants.courtsCollection).snapshots().map((
+      snapshot,
+    ) {
+      final courts = snapshot.docs
+          .map((doc) => CourtModel.fromMap(doc.data(), id: doc.id))
+          .toList();
+
+      courts.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+      return courts;
+    });
+  }
+
+  /// Mengamati seluruh booking untuk dashboard Admin.
+  Stream<List<BookingModel>> watchAllBookingsForAdmin() {
+    return _db
+        .collection(AppConstants.bookingsCollection)
+        .orderBy('createdAt', descending: true)
+        .snapshots()
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => BookingModel.fromMap(doc.data(), id: doc.id))
+              .toList(),
+        );
+  }
+
+  /// Mengamati seluruh slot pada tanggal tertentu.
+  Stream<List<SlotModel>> watchAllSlotsForDate({required DateTime date}) {
+    final startOfDay = DateTime(date.year, date.month, date.day);
+    final endOfDay = startOfDay.add(const Duration(days: 1));
+
+    return _db
+        .collection(AppConstants.slotsCollection)
+        .where(
+          'startAt',
+          isGreaterThanOrEqualTo: Timestamp.fromDate(startOfDay),
+        )
+        .where('startAt', isLessThan: Timestamp.fromDate(endOfDay))
+        .orderBy('startAt')
+        .snapshots()
+        .map(
+          (snapshot) => snapshot.docs
+              .map((doc) => SlotModel.fromMap(doc.data(), id: doc.id))
+              .toList(),
+        );
   }
 
   Stream<List<SlotModel>> watchCourtSlotsForDate({

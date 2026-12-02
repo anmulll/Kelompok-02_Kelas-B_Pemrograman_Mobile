@@ -74,16 +74,24 @@ export async function executeDokuWebhook(
     return { httpStatus: 401, body: { message: "Unauthorized" } };
   }
 
-  const expectedSignature = generateDokuSignature({
-    clientId,
-    requestId,
-    requestTimestamp,
-    requestTarget: req.requestTarget || "/dokuWebhook",
-    rawBody: req.rawBody,
-    secretKey: config.secretKey,
+  const cleanRequestTarget = (req.requestTarget || "/dokuWebhook").split("?")[0] || "/";
+  const candidateTargets = Array.from(
+    new Set([cleanRequestTarget, "/dokuWebhook", "/"])
+  );
+
+  const signatureValid = candidateTargets.some((targetPath) => {
+    const expectedSignature = generateDokuSignature({
+      clientId,
+      requestId,
+      requestTimestamp,
+      requestTarget: targetPath,
+      rawBody: req.rawBody,
+      secretKey: config.secretKey,
+    });
+    return timingSafeEqualSignature(expectedSignature, signature);
   });
 
-  if (!timingSafeEqualSignature(expectedSignature, signature)) {
+  if (!signatureValid) {
     logger.warn("dokuWebhook: Signature tidak valid", { requestId });
     return { httpStatus: 401, body: { message: "Invalid signature" } };
   }
@@ -131,6 +139,8 @@ export async function executeDokuWebhook(
       return { httpStatus: 404, body: { message: "Booking document missing" } };
     }
 
+
+
     // A-07 / AT-08: Rekonsiliasi nominal & mata uang terhadap payment dan booking
     const amountMatches =
       payment.amount === notifiedAmount && booking.amount === notifiedAmount;
@@ -168,6 +178,114 @@ export async function executeDokuWebhook(
     }
 
     if (txStatus === "SUCCESS") {
+      // PAY-09: SUCCESS after a cancelled booking requires reconciliation
+      if (booking.bookingStatus === "cancelled") {
+        logger.warn("dokuWebhook: Pembayaran sukses setelah booking dibatalkan", {
+          invoiceNumber,
+          bookingId: booking.id,
+        });
+
+        tx.savePayment({
+          ...payment,
+          paymentStatus: "paid",
+          providerTransactionId: providerTxId,
+          paidAtMs: nowMs,
+          updatedAtMs: nowMs,
+        });
+
+        tx.saveBooking({
+          ...booking,
+          reconciliationRequired: true,
+          reconciliationReason: "late_payment_cancelled_booking",
+          refundStatus: "manual_review_required",
+          updatedAtMs: nowMs,
+        });
+
+        tx.createNotification({
+          userId: booking.userId,
+          title: "Pembayaran Diterima - Perlu Peninjauan",
+          body:
+            "Pembayaran diterima setelah booking dibatalkan. Tim pengelola akan memeriksa dan memproses pengembalian dana secara manual.",
+          type: "payment_reconciliation",
+          isRead: false,
+          createdAtMs: nowMs,
+          relatedId: booking.id,
+        });
+
+        tx.savePaymentEvent({
+          id: sanitizedEventId,
+          providerOrderId: invoiceNumber,
+          bookingId: booking.id,
+          status: txStatus,
+          outcome: "reconciliation_required",
+          processedAtMs: nowMs,
+        });
+
+        return {
+          httpStatus: 200,
+          body: { received: true, outcome: "reconciliation_required" },
+        };
+      }
+
+
+
+            // PAY-06: SUCCESS setelah booking atau payment kedaluwarsa/gagal
+      const bookingAlreadyExpired =
+        booking.bookingStatus === "expired" ||
+        booking.bookingStatus === "payment_failed" ||
+        payment.paymentStatus === "expired" ||
+        payment.paymentStatus === "failed";
+
+      if (bookingAlreadyExpired) {
+        logger.warn("dokuWebhook: Pembayaran sukses setelah booking kedaluwarsa atau gagal", {
+          invoiceNumber,
+          bookingId: booking.id,
+          bookingStatus: booking.bookingStatus,
+          paymentStatus: payment.paymentStatus,
+        });
+
+        tx.savePayment({
+          ...payment,
+          paymentStatus: "paid",
+          providerTransactionId: providerTxId,
+          paidAtMs: nowMs,
+          updatedAtMs: nowMs,
+        });
+
+        tx.saveBooking({
+          ...booking,
+          reconciliationRequired: true,
+          reconciliationReason: "late_payment_expired_booking",
+          refundStatus: "manual_review_required",
+          updatedAtMs: nowMs,
+        });
+
+        tx.createNotification({
+          userId: booking.userId,
+          title: "Pembayaran Diterima - Perlu Peninjauan",
+          body:
+            "Pembayaran diterima setelah masa booking berakhir. Tim pengelola akan memeriksa transaksi dan memproses pengembalian dana atau penyesuaian secara manual.",
+          type: "payment_reconciliation",
+          isRead: false,
+          createdAtMs: nowMs,
+          relatedId: booking.id,
+        });
+
+        tx.savePaymentEvent({
+          id: sanitizedEventId,
+          providerOrderId: invoiceNumber,
+          bookingId: booking.id,
+          status: txStatus,
+          outcome: "reconciliation_required",
+          processedAtMs: nowMs,
+        });
+
+        return {
+          httpStatus: 200,
+          body: { received: true, outcome: "reconciliation_required" },
+        };
+      }
+
       // Bab 10: Cek apakah slot sudah dilepas dan diambil oleh booking lain
       const slotTakenByAnotherBooking =
         (slot.status === "held" || slot.status === "booked") &&
@@ -223,6 +341,25 @@ export async function executeDokuWebhook(
         };
       }
 
+      // PAY-11: SUCCESS baru untuk payment yang sudah confirmed tidak mengulang notifikasi
+      if (
+        booking.bookingStatus === "confirmed" &&
+        payment.paymentStatus === "paid"
+      ) {
+        tx.savePaymentEvent({
+          id: sanitizedEventId,
+          providerOrderId: invoiceNumber,
+          bookingId: booking.id,
+          status: txStatus,
+          outcome: "duplicate_confirmed",
+          processedAtMs: nowMs,
+        });
+
+        return {
+          httpStatus: 200,
+          body: { received: true, duplicate: true, outcome: "already_confirmed" },
+        };
+      }
       // AT-06: Konfirmasi normal yang valid dan konsisten
       tx.savePayment({
         ...payment,
@@ -271,7 +408,10 @@ export async function executeDokuWebhook(
 
     if (txStatus === "FAILED" || txStatus === "EXPIRED") {
       // AT-10: Jangan menimpa jika sudah telanjur paid/confirmed
-      if (payment.paymentStatus !== "paid" && booking.bookingStatus !== "confirmed") {
+      if (
+          booking.bookingStatus === "pending_payment" &&
+          (payment.paymentStatus === "created" || payment.paymentStatus === "pending")
+        ) {
         const nextPaymentStatus = txStatus === "EXPIRED" ? "expired" : "failed";
         const nextBookingStatus = txStatus === "EXPIRED" ? "expired" : "payment_failed";
 

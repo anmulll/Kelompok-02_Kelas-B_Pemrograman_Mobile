@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../../core/routes/app_routes.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../models/booking_model.dart';
 import '../../../models/payment_model.dart';
@@ -15,13 +16,15 @@ class PaymentScreen extends StatefulWidget {
   State<PaymentScreen> createState() => _PaymentScreenState();
 }
 
-class _PaymentScreenState extends State<PaymentScreen> {
+class _PaymentScreenState extends State<PaymentScreen>
+    with WidgetsBindingObserver {
   Timer? _countdownTimer;
   DateTime _now = DateTime.now();
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _countdownTimer = Timer.periodic(const Duration(seconds: 1), (_) {
       if (mounted) {
         setState(() => _now = DateTime.now());
@@ -30,9 +33,30 @@ class _PaymentScreenState extends State<PaymentScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      final provider = context.read<BookingProvider>();
+      if (provider.activeBooking?.bookingStatus ==
+          BookingStatus.pendingPayment) {
+        provider.reconcileActivePayment();
+      }
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _countdownTimer?.cancel();
     super.dispose();
+  }
+
+  void _goToMyBookings() {
+    Navigator.pushNamedAndRemoveUntil(
+      context,
+      AppRoutes.home,
+      (route) => false,
+      arguments: 1,
+    );
   }
 
   String _formatRemainingHold(DateTime? expiresAt) {
@@ -93,20 +117,32 @@ class _PaymentScreenState extends State<PaymentScreen> {
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
+                    const StitchBookingStepIndicator(currentStep: 3),
+                    const SizedBox(height: 14),
                     // Kartu Utama Status Verifikasi (Stitch Hero Card)
                     StitchCard(
                       child: Column(
                         children: [
                           Container(
-                            width: 56,
-                            height: 56,
+                            width: 60,
+                            height: 60,
                             decoration: BoxDecoration(
                               color: booking.bookingStatus ==
                                       BookingStatus.confirmed
-                                  ? StitchTokens.primary.withValues(alpha: 0.15)
-                                  : StitchTokens.surfaceElevated,
+                                  ? StitchTokens.primary.withValues(alpha: 0.16)
+                                  : accentColor.withValues(alpha: 0.12),
                               shape: BoxShape.circle,
-                              border: Border.all(color: accentColor),
+                              border: Border.all(
+                                color: accentColor.withValues(alpha: 0.75),
+                                width: 1.5,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: accentColor.withValues(alpha: 0.18),
+                                  blurRadius: 16,
+                                  spreadRadius: 1,
+                                ),
+                              ],
                             ),
                             child: Icon(icon, size: 28, color: accentColor),
                           ),
@@ -278,10 +314,20 @@ class _PaymentScreenState extends State<PaymentScreen> {
                         onPressed: () => provider.openActiveCheckoutUrl(),
                       ),
                       const SizedBox(height: 10),
+                      StitchSecondaryButton(
+                        label: provider.isCheckingPaymentStatus
+                            ? 'Memeriksa Status DOKU...'
+                            : 'Cek Status Pembayaran',
+                        icon: Icons.refresh,
+                        onPressed: provider.isCheckingPaymentStatus
+                            ? null
+                            : () => provider.reconcileActivePayment(),
+                      ),
+                      const SizedBox(height: 10),
                     ],
                     StitchSecondaryButton(
                       label: 'Ke Booking Saya',
-                      onPressed: () => Navigator.maybePop(context),
+                      onPressed: _goToMyBookings,
                     ),
                   ],
                 ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
-import 'package:google_maps_flutter/google_maps_flutter.dart';
+import 'package:flutter_map/flutter_map.dart';
 import 'package:intl/intl.dart';
+import 'package:latlong2/latlong.dart';
 import 'package:provider/provider.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
@@ -11,7 +12,7 @@ import '../../../services/maps_service.dart';
 class MapViewScreen extends StatefulWidget {
   const MapViewScreen({super.key, this.useMapPlaceholder = false});
 
-  /// Digunakan saat widget testing tanpa platform view Android/iOS.
+  /// Digunakan saat widget testing tanpa network tile / platform view.
   final bool useMapPlaceholder;
 
   @override
@@ -21,7 +22,7 @@ class MapViewScreen extends StatefulWidget {
 class _MapViewScreenState extends State<MapViewScreen> {
   final MapsService _mapsService = MapsService();
   final TextEditingController _searchController = TextEditingController();
-  GoogleMapController? _mapController;
+  final MapController _mapController = MapController();
   CourtModel? _selectedCourt;
 
   static final NumberFormat _rupiahFormat = NumberFormat.currency(
@@ -45,27 +46,75 @@ class _MapViewScreenState extends State<MapViewScreen> {
   @override
   void dispose() {
     _searchController.dispose();
-    _mapController?.dispose();
+    _mapController.dispose();
     super.dispose();
   }
 
-  Set<Marker> _buildMarkers(List<CourtModel> courts) {
-    return courts.map((court) {
+  List<Marker> _buildMarkers(
+    List<CourtModel> courts,
+    CourtProvider provider,
+    CourtModel? selected,
+  ) {
+    final markers = courts.map((court) {
       final isVerified = court.canBeBooked;
+      final isSelected = selected?.id == court.id;
+      final pinColor = isVerified ? AppColors.primary : AppColors.secondary;
+
       return Marker(
-        markerId: MarkerId(court.id),
-        position: LatLng(court.latitude, court.longitude),
-        icon: BitmapDescriptor.defaultMarkerWithHue(
-          isVerified ? BitmapDescriptor.hueGreen : BitmapDescriptor.hueViolet,
-        ),
-        infoWindow: InfoWindow(
-          title: court.name,
-          snippet: isVerified ? 'Terdaftar CourtMate' : 'Info Google Maps',
+        point: LatLng(court.latitude, court.longitude),
+        width: isSelected ? 46 : 38,
+        height: isSelected ? 46 : 38,
+        child: GestureDetector(
           onTap: () => setState(() => _selectedCourt = court),
+          child: Container(
+            decoration: BoxDecoration(
+              color: pinColor,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: isSelected ? Colors.white : AppColors.background,
+                width: isSelected ? 2.5 : 2,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: pinColor.withValues(alpha: 0.4),
+                  blurRadius: isSelected ? 10 : 6,
+                ),
+              ],
+            ),
+            child: Icon(
+              isVerified ? Icons.sports_soccer : Icons.location_on,
+              size: isSelected ? 22 : 18,
+              color: AppColors.background,
+            ),
+          ),
         ),
-        onTap: () => setState(() => _selectedCourt = court),
       );
-    }).toSet();
+    }).toList();
+
+    if (provider.hasUserLocation) {
+      markers.add(
+        Marker(
+          point: LatLng(provider.userLatitude!, provider.userLongitude!),
+          width: 22,
+          height: 22,
+          child: Container(
+            decoration: BoxDecoration(
+              color: AppColors.info,
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 3),
+              boxShadow: [
+                BoxShadow(
+                  color: AppColors.info.withValues(alpha: 0.45),
+                  blurRadius: 8,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return markers;
   }
 
   Future<void> _centerOnUserLocation() async {
@@ -74,12 +123,12 @@ class _MapViewScreenState extends State<MapViewScreen> {
     if (!mounted) return;
 
     if (provider.hasUserLocation) {
-      await _mapController?.animateCamera(
-        CameraUpdate.newLatLngZoom(
+      if (!widget.useMapPlaceholder) {
+        _mapController.move(
           LatLng(provider.userLatitude!, provider.userLongitude!),
           14.5,
-        ),
-      );
+        );
+      }
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -116,17 +165,36 @@ class _MapViewScreenState extends State<MapViewScreen> {
                       ),
                     ),
                   )
-                : GoogleMap(
-                    initialCameraPosition: _mapsService.initialCameraPosition(
-                      latitude: provider.userLatitude ?? selected?.latitude,
-                      longitude: provider.userLongitude ?? selected?.longitude,
+                : FlutterMap(
+                    mapController: _mapController,
+                    options: MapOptions(
+                      initialCenter: _mapsService.initialCenter(
+                        latitude: provider.userLatitude ?? selected?.latitude,
+                        longitude: provider.userLongitude ?? selected?.longitude,
+                      ),
+                      initialZoom: MapsService.defaultZoom,
                     ),
-                    style: MapsService.darkMapStyle,
-                    myLocationEnabled: provider.hasUserLocation,
-                    myLocationButtonEnabled: false,
-                    zoomControlsEnabled: false,
-                    markers: _buildMarkers(courts),
-                    onMapCreated: (controller) => _mapController = controller,
+                    children: [
+                      TileLayer(
+                        urlTemplate: _mapsService.tileUrlTemplate,
+                        userAgentPackageName: 'id.courtmate.courtmate',
+                      ),
+                      MarkerLayer(
+                        markers: _buildMarkers(courts, provider, selected),
+                      ),
+                      RichAttributionWidget(
+                        alignment: AttributionAlignment.bottomLeft,
+                        attributions: [
+                          const TextSourceAttribution(
+                            '© OpenStreetMap contributors',
+                          ),
+                          if (_mapsService.hasGeoapifyKey)
+                            const TextSourceAttribution(
+                              'Powered by Geoapify',
+                            ),
+                        ],
+                      ),
+                    ],
                   ),
           ),
 
@@ -328,7 +396,7 @@ class _SelectedVenueSheet extends StatelessWidget {
     final price = court.startingHourlyPrice;
     final priceText = isVerified && price != null
         ? ' · Mulai ${rupiahFormat.format(price)}/jam'
-        : ' · Info Google Maps';
+        : ' · Informasi lapangan';
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -359,11 +427,8 @@ class _SelectedVenueSheet extends StatelessWidget {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: AppColors.border),
                 ),
-                child: Icon(
-                  Icons.sports_soccer,
-                  color: isVerified ? AppColors.primary : AppColors.secondary,
-                  size: 30,
-                ),
+                clipBehavior: Clip.antiAlias,
+                child: _buildThumbnail(isVerified),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -433,6 +498,30 @@ class _SelectedVenueSheet extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildThumbnail(bool isVerified) {
+    final fallback = Icon(
+      Icons.sports_soccer,
+      color: isVerified ? AppColors.primary : AppColors.secondary,
+      size: 30,
+    );
+    final url = court.imageUrl?.trim();
+    if (url == null || url.isEmpty) {
+      return fallback;
+    }
+    if (url.startsWith('http://') || url.startsWith('https://')) {
+      return Image.network(
+        url,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback,
+      );
+    }
+    return Image.asset(
+      url,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => fallback,
     );
   }
 }

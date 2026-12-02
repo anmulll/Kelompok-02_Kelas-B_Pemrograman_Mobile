@@ -1,8 +1,6 @@
 rules_version = '2';
 
-// CourtMate Firestore Security Rules (CM-ARCH-DB-001 Bab 11)
-// Prinsip utama: Default deny, otorisasi berbasis UID & custom claims,
-// serta mutasi kritis (slot hold, booking, payment) wajib melalui Cloud Functions.
+// CourtMate Firestore Security Rules
 service cloud.firestore {
   match /databases/{database}/documents {
 
@@ -14,21 +12,26 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == uid;
     }
 
-    function isAdminClaim() {
-      return isSignedIn() && request.auth.token.role == 'admin';
+    // Admin demo diverifikasi melalui profil Firestore.
+    // Profil hanya dapat dibuat dengan role student melalui registrasi publik.
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isActive == true;
     }
 
     // 8.1 users/{uid}
     match /users/{uid} {
-      allow read: if isOwner(uid) || isAdminClaim();
+      allow read: if isOwner(uid) || isAdmin();
 
-      // BR-002: Registrasi publik hanya boleh membuat role 'student'
+      // Registrasi publik hanya boleh membuat role student.
       allow create: if isOwner(uid)
         && request.resource.data.uid == uid
         && request.resource.data.role == 'student'
         && request.resource.data.isActive == true;
 
-      // Pengguna tidak boleh mengubah role, uid, email, atau isActive sendiri
+      // Pengguna tidak boleh mengubah role, uid, email, atau isActive sendiri.
       allow update: if isOwner(uid)
         && request.resource.data.role == resource.data.role
         && request.resource.data.uid == resource.data.uid
@@ -39,34 +42,34 @@ service cloud.firestore {
 
     // 8.2 courts/{courtId}
     match /courts/{courtId} {
-      allow read: if (resource.data.isActive == true
+      allow read: if isAdmin()
+        || (resource.data.isActive == true
           && resource.data.verificationStatus == 'verified')
-        || (isSignedIn() && resource.data.ownerId == request.auth.uid)
-        || isAdminClaim();
+        || (isSignedIn() && resource.data.ownerId == request.auth.uid);
 
-      // Tulis lapangan dikendalikan melalui Cloud Function `manageCourt`
+      // Tulis lapangan dikendalikan melalui Cloud Functions.
       allow write: if false;
     }
 
     // 8.3 slots/{slotId}
     match /slots/{slotId} {
       allow read: if isSignedIn();
-      // Perubahan status available/held/booked hanya dari Cloud Functions
       allow write: if false;
     }
 
     // 8.4 bookings/{bookingId}
     match /bookings/{bookingId} {
-      allow read: if isSignedIn() && (
-        resource.data.userId == request.auth.uid || isAdminClaim()
-      );
-      // Pembuatan & perubahan status kritis wajib melalui Cloud Functions
+      allow read: if isAdmin()
+        || (isSignedIn() && resource.data.userId == request.auth.uid);
+
+      // Pembuatan dan perubahan status booking melalui Cloud Functions.
       allow write: if false;
     }
 
     // 8.5 payments/{paymentId}
     match /payments/{paymentId} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow read: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
       allow write: if false;
     }
 
@@ -76,31 +79,38 @@ service cloud.firestore {
         resource.data.senderId == request.auth.uid ||
         resource.data.recipientIdentifier == request.auth.token.email
       );
+
       allow create: if isSignedIn()
         && request.resource.data.senderId == request.auth.uid
         && request.resource.data.status == 'pending';
+
       allow update: if isSignedIn() && (
         resource.data.senderId == request.auth.uid ||
         resource.data.recipientIdentifier == request.auth.token.email
       );
+
       allow delete: if false;
     }
 
     // 8.6 notifications/{notificationId}
     match /notifications/{notificationId} {
-      allow read: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow read: if isSignedIn()
+        && resource.data.userId == request.auth.uid;
+
       allow update: if isSignedIn()
         && resource.data.userId == request.auth.uid
-        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isRead']);
+        && request.resource.data.diff(resource.data)
+          .affectedKeys().hasOnly(['isRead']);
+
       allow create, delete: if false;
     }
 
-    // 8.7 payment_events/{eventId} — hanya untuk audit/deduplikasi backend
+    // 8.7 payment_events/{eventId}
     match /payment_events/{eventId} {
       allow read, write: if false;
     }
 
-    // Default deny untuk koleksi lainnya
+    // Default deny.
     match /{document=**} {
       allow read, write: if false;
     }

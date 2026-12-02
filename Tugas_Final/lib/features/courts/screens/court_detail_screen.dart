@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import '../../../core/routes/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/app_error_mapper.dart';
 import '../../../models/court_model.dart';
 import '../../../services/court_repository.dart';
 import '../../../services/maps_service.dart';
+import '../../../widgets/court_photo_view.dart';
 
 class CourtDetailScreen extends StatelessWidget {
   const CourtDetailScreen({super.key, this.court});
@@ -16,6 +19,114 @@ class CourtDetailScreen extends StatelessWidget {
     symbol: 'Rp ',
     decimalDigits: 0,
   );
+
+  void _shareCourtInfo(BuildContext context, CourtModel resolvedCourt, int? price) {
+    HapticFeedback.lightImpact();
+    final priceLabel = price != null
+        ? '${_rupiahFormat.format(price)}/jam'
+        : 'Sesuai jadwal pengelola';
+    final summary =
+        '${resolvedCourt.name}\n'
+        'Alamat: ${resolvedCourt.addressDisplay}\n'
+        'Jam buka: ${resolvedCourt.openingHoursLabel}\n'
+        'Tarif mulai: $priceLabel\n'
+        'Booking mudah via CourtMate!';
+    Clipboard.setData(ClipboardData(text: summary));
+    AppErrorMapper.showFeedback(
+      context,
+      'Info lapangan disalin! Siap dibagikan ke teman main.',
+      isSuccess: true,
+    );
+  }
+
+  void _openFullscreenPhoto(BuildContext context, CourtModel resolvedCourt) {
+    HapticFeedback.selectionClick();
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.92),
+      builder: (dialogContext) {
+        return Dialog.fullscreen(
+          backgroundColor: Colors.transparent,
+          child: Stack(
+            children: [
+              Center(
+                child: InteractiveViewer(
+                  minScale: 1.0,
+                  maxScale: 4.0,
+                  child: AspectRatio(
+                    aspectRatio: 16 / 10,
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: CourtPhotoView(
+                        imageUrl: resolvedCourt.imageUrl,
+                        sportTypes: resolvedCourt.sportTypes,
+                        showBottomScrim: false,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Expanded(
+                        child: Text(
+                          resolvedCourt.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: AppColors.textPrimary,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      InkWell(
+                        onTap: () => Navigator.pop(dialogContext),
+                        borderRadius: BorderRadius.circular(12),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: AppColors.surface,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: AppColors.border),
+                          ),
+                          child: const Icon(
+                            Icons.close,
+                            color: AppColors.textPrimary,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 28,
+                child: Center(
+                  child: Text(
+                    'Cubit layar untuk memperbesar foto',
+                    style: TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -37,100 +148,166 @@ class CourtDetailScreen extends StatelessWidget {
             child: ListView(
               padding: EdgeInsets.zero,
               children: [
-                // Header banner Stitch + Back + Badge Status
-                Container(
-                  height: 170,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: isVerified
-                          ? const [Color(0xFF1D2810), Color(0xFF141516)]
-                          : const [Color(0xFF211C36), Color(0xFF141516)],
-                    ),
-                  ),
-                  child: SafeArea(
-                    bottom: false,
-                    child: Stack(
-                      children: [
-                        Center(
-                          child: Icon(
-                            Icons.sports_soccer,
-                            size: 56,
-                            color: isVerified
-                                ? AppColors.primary.withValues(alpha: 0.7)
-                                : AppColors.secondary.withValues(alpha: 0.7),
-                          ),
-                        ),
-                        Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              InkWell(
-                                onTap: () => Navigator.pop(context),
-                                borderRadius: BorderRadius.circular(12),
-                                child: Container(
-                                  width: 44,
-                                  height: 44,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.surface,
-                                    borderRadius: BorderRadius.circular(12),
-                                    border: Border.all(color: AppColors.border),
-                                  ),
-                                  child: const Icon(
-                                    Icons.arrow_back,
+                // Header banner Stitch + Hero Foto Lapangan (Tap to Zoom) + Back + Share + Badge Status
+                SizedBox(
+                  height: 210,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      GestureDetector(
+                        onTap: () => _openFullscreenPhoto(context, resolvedCourt),
+                        child: _buildHeaderImage(resolvedCourt, isVerified),
+                      ),
+                      Positioned(
+                        right: 14,
+                        bottom: 12,
+                        child: IgnorePointer(
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 5,
+                            ),
+                            decoration: BoxDecoration(
+                              color: AppColors.background.withValues(alpha: 0.85),
+                              borderRadius: BorderRadius.circular(999),
+                              border: Border.all(color: AppColors.border),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.zoom_out_map_rounded,
+                                  size: 13,
+                                  color: AppColors.primary,
+                                ),
+                                SizedBox(width: 5),
+                                Text(
+                                  'Perbesar',
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
                                     color: AppColors.textPrimary,
                                   ),
                                 ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 6,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: AppColors.background,
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                    color: isVerified
-                                        ? AppColors.primary
-                                        : AppColors.secondary,
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      SafeArea(
+                        bottom: false,
+                        child: Align(
+                          alignment: Alignment.topCenter,
+                          child: Padding(
+                            padding: const EdgeInsets.all(16),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                InkWell(
+                                  onTap: () => Navigator.pop(context),
+                                  borderRadius: BorderRadius.circular(12),
+                                  child: Container(
+                                    width: 42,
+                                    height: 42,
+                                    decoration: BoxDecoration(
+                                      color: AppColors.surface
+                                          .withValues(alpha: 0.92),
+                                      borderRadius: BorderRadius.circular(12),
+                                      border:
+                                          Border.all(color: AppColors.border),
+                                    ),
+                                    child: const Icon(
+                                      Icons.arrow_back,
+                                      color: AppColors.textPrimary,
+                                      size: 20,
+                                    ),
                                   ),
                                 ),
-                                child: Row(
+                                Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    Icon(
-                                      isVerified
-                                          ? Icons.verified
-                                          : Icons.info_outline,
-                                      size: 16,
-                                      color: isVerified
-                                          ? AppColors.primary
-                                          : AppColors.secondary,
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 12,
+                                        vertical: 7,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: AppColors.background
+                                            .withValues(alpha: 0.92),
+                                        borderRadius:
+                                            BorderRadius.circular(999),
+                                        border: Border.all(
+                                          color: isVerified
+                                              ? AppColors.primary
+                                              : AppColors.secondary,
+                                        ),
+                                      ),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            isVerified
+                                                ? Icons.verified
+                                                : Icons.info_outline,
+                                            size: 15,
+                                            color: isVerified
+                                                ? AppColors.primary
+                                                : AppColors.secondary,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Text(
+                                            isVerified
+                                                ? 'Aktif & Terverifikasi'
+                                                : 'Info Google Maps',
+                                            style: TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                              color: isVerified
+                                                  ? AppColors.primary
+                                                  : AppColors.secondary,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
                                     ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      isVerified
-                                          ? 'Aktif & Terverifikasi'
-                                          : 'Info Google Maps',
-                                      style: TextStyle(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w500,
-                                        color: isVerified
-                                            ? AppColors.primary
-                                            : AppColors.secondary,
+                                    const SizedBox(width: 8),
+                                    Tooltip(
+                                      message: 'Bagikan info lapangan',
+                                      child: InkWell(
+                                        onTap: () => _shareCourtInfo(
+                                          context,
+                                          resolvedCourt,
+                                          price,
+                                        ),
+                                        borderRadius: BorderRadius.circular(12),
+                                        child: Container(
+                                          width: 42,
+                                          height: 42,
+                                          decoration: BoxDecoration(
+                                            color: AppColors.surface
+                                                .withValues(alpha: 0.92),
+                                            borderRadius:
+                                                BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color: AppColors.border,
+                                            ),
+                                          ),
+                                          child: const Icon(
+                                            Icons.share_outlined,
+                                            size: 19,
+                                            color: AppColors.textPrimary,
+                                          ),
+                                        ),
                                       ),
                                     ),
                                   ],
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
 
@@ -186,12 +363,10 @@ class CourtDetailScreen extends StatelessWidget {
                                         label: resolvedCourt.name,
                                       );
                                   if (!ok && context.mounted) {
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      const SnackBar(
-                                        content: Text(
-                                          'Tidak dapat membuka aplikasi peta.',
-                                        ),
-                                      ),
+                                    AppErrorMapper.showFeedback(
+                                      context,
+                                      'Tidak dapat membuka aplikasi peta.',
+                                      isError: true,
                                     );
                                   }
                                 },
@@ -378,6 +553,28 @@ class CourtDetailScreen extends StatelessWidget {
       ),
     );
   }
+
+  Widget _buildHeaderImage(CourtModel resolvedCourt, bool isVerified) {
+    final imageUrl = resolvedCourt.imageUrl?.trim();
+    if (!isVerified && (imageUrl == null || imageUrl.isEmpty)) {
+      return Container(
+        color: AppColors.surfaceElevated,
+        child: Center(
+          child: Icon(
+            Icons.place_outlined,
+            size: 56,
+            color: AppColors.secondary.withValues(alpha: 0.75),
+          ),
+        ),
+      );
+    }
+
+    return CourtPhotoView(
+      imageUrl: resolvedCourt.imageUrl,
+      sportTypes: resolvedCourt.sportTypes,
+      scrimOpacity: 0.28,
+    );
+  }
 }
 
 class _SectionCard extends StatelessWidget {
@@ -453,6 +650,15 @@ class _FacilityChip extends StatelessWidget {
       return Icons.restaurant;
     }
     if (lower.contains('wi-fi') || lower.contains('wifi')) return Icons.wifi;
+    if (lower.contains('lampu')) return Icons.lightbulb_outline;
+    if (lower.contains('ruang ganti') || lower.contains('locker')) {
+      return Icons.checkroom_outlined;
+    }
+    if (lower.contains('tribun')) return Icons.stadium_outlined;
+    if (lower.contains('raket') || lower.contains('sewa')) {
+      return Icons.sports_tennis_outlined;
+    }
+    if (lower.contains('outdoor')) return Icons.wb_sunny_outlined;
     return Icons.check_circle_outline;
   }
 

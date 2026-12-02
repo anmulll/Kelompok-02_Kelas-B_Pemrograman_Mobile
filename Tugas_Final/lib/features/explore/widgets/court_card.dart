@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import '../../../core/theme/app_theme.dart';
 import '../../../models/court_model.dart';
+import '../../../widgets/court_photo_view.dart';
+import '../../../widgets/courtmate_pressable.dart';
 
 class CourtCard extends StatelessWidget {
   const CourtCard({
@@ -32,7 +35,7 @@ class CourtCard extends StatelessWidget {
         : '';
     final price = court.startingHourlyPrice;
 
-    return InkWell(
+    return CourtMatePressable(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),
       child: Container(
@@ -45,54 +48,49 @@ class CourtCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildBanner(isVerified),
+            _buildBanner(
+              isVerified: isVerified,
+              sportDistanceLabel: '$sportText$distanceText',
+            ),
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Expanded(
-                        child: Text(
-                          '$sportText$distanceText',
-                          style: const TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            letterSpacing: 0.4,
-                            color: AppColors.textSecondary,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      _StatusPill(isVerified: isVerified),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
                   Text(
                     court.name,
                     style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: -0.2,
                       color: AppColors.textPrimary,
                     ),
                   ),
                   if (court.addressDisplay.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      court.addressDisplay,
-                      style: const TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
+                    const SizedBox(height: 5),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.location_on_outlined,
+                          size: 14,
+                          color: AppColors.textSecondary,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            court.addressDisplay,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 14),
                   const Divider(height: 1, color: AppColors.border),
                   const SizedBox(height: 12),
                   Row(
@@ -117,10 +115,13 @@ class CourtCard extends StatelessWidget {
                                       ? 'Lihat jadwal & harga'
                                       : 'Belum terdaftar booking',
                               style: TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                                 color: isVerified
-                                    ? AppColors.textPrimary
+                                    ? AppColors.primary
                                     : AppColors.textSecondary,
                               ),
                             ),
@@ -149,41 +150,62 @@ class CourtCard extends StatelessWidget {
     );
   }
 
-  Widget _buildBanner(bool isVerified) {
-    final primarySport = court.sportTypes.isNotEmpty
-        ? court.sportTypes.first.toLowerCase()
-        : '';
-    IconData sportIcon = Icons.sports;
-    if (primarySport.contains('futsal') || primarySport.contains('soccer')) {
-      sportIcon = Icons.sports_soccer;
-    } else if (primarySport.contains('badminton')) {
-      sportIcon = Icons.sports_tennis;
-    } else if (primarySport.contains('basket')) {
-      sportIcon = Icons.sports_basketball;
-    } else if (primarySport.contains('tenis')) {
-      sportIcon = Icons.sports_baseball;
-    }
+  Widget _buildBanner({
+    required bool isVerified,
+    required String sportDistanceLabel,
+  }) {
+    final trimmed = court.imageUrl?.trim();
+    final Widget background = (!isVerified && (trimmed == null || trimmed.isEmpty))
+        ? Container(
+            color: AppColors.surfaceElevated,
+            child: Center(
+              child: Icon(
+                Icons.place_outlined,
+                size: 40,
+                color: AppColors.secondary.withValues(alpha: 0.8),
+              ),
+            ),
+          )
+        : CourtPhotoView(
+            imageUrl: court.imageUrl,
+            sportTypes: court.sportTypes,
+            scrimOpacity: 0.24,
+          );
 
-    return Container(
+    return SizedBox(
       height: 108,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: isVerified
-              ? const [Color(0xFF1A2210), Color(0xFF141516)]
-              : const [Color(0xFF1E1A2E), Color(0xFF141516)],
-        ),
-      ),
+      width: double.infinity,
       child: Stack(
+        fit: StackFit.expand,
         children: [
-          Center(
-            child: Icon(
-              sportIcon,
-              size: 44,
-              color: isVerified
-                  ? AppColors.primary.withValues(alpha: 0.75)
-                  : AppColors.secondary.withValues(alpha: 0.75),
+          background,
+          Positioned(
+            top: 10,
+            right: 10,
+            child: _StatusPill(isVerified: isVerified),
+          ),
+          Positioned(
+            left: 10,
+            bottom: 10,
+            child: Container(
+              constraints: const BoxConstraints(maxWidth: 220),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppColors.background.withValues(alpha: 0.86),
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: AppColors.border),
+              ),
+              child: Text(
+                sportDistanceLabel,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.4,
+                  color: AppColors.textPrimary,
+                ),
+              ),
             ),
           ),
         ],
@@ -202,21 +224,31 @@ class _StatusPill extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: isVerified
-            ? AppColors.primary.withValues(alpha: 0.15)
-            : AppColors.surfaceElevated,
+        color: AppColors.background.withValues(alpha: 0.88),
         borderRadius: BorderRadius.circular(999),
-        border: Border.all(
-          color: isVerified ? Colors.transparent : AppColors.border,
-        ),
+        border: Border.all(color: AppColors.border),
       ),
-      child: Text(
-        isVerified ? 'Terdaftar CourtMate' : 'Info Google Maps',
-        style: TextStyle(
-          fontSize: 11,
-          fontWeight: FontWeight.w500,
-          color: isVerified ? AppColors.primary : AppColors.textSecondary,
-        ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: isVerified ? AppColors.primary : AppColors.secondary,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            isVerified ? 'Terdaftar CourtMate' : 'Info Google Maps',
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w600,
+              color: isVerified ? AppColors.primary : AppColors.textPrimary,
+            ),
+          ),
+        ],
       ),
     );
   }

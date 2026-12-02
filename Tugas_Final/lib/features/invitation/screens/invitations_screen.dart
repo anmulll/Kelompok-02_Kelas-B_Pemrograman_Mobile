@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../models/invitation_model.dart';
@@ -9,7 +10,9 @@ import 'notifications_screen.dart';
 
 /// Layar 7 Stitch: `CourtMate — Undangan Bermain` (`node_9094396179186302412`)
 class InvitationsScreen extends StatefulWidget {
-  const InvitationsScreen({super.key});
+  const InvitationsScreen({super.key, this.showTitleHeader = true});
+
+  final bool showTitleHeader;
 
   @override
   State<InvitationsScreen> createState() => _InvitationsScreenState();
@@ -55,12 +58,30 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
     return '${parts[0][0]}${parts[1][0]}'.toUpperCase();
   }
 
+  int _countForStatus(BookingProvider provider, InvitationStatus status) {
+    final ids = <String>{};
+    for (final inv in provider.receivedInvitations) {
+      if (inv.status == status) ids.add(inv.id);
+    }
+    for (final inv in provider.sentInvitations) {
+      if (inv.status == status) ids.add(inv.id);
+    }
+    return ids.length;
+  }
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<BookingProvider>();
     final filteredIncoming = provider.receivedInvitations
         .where((item) => item.status == _activeTab)
         .toList();
+    final incomingIds = filteredIncoming.map((item) => item.id).toSet();
+    final filteredSent = provider.sentInvitations
+        .where(
+          (item) => item.status == _activeTab && !incomingIds.contains(item.id),
+        )
+        .toList();
+    final totalActiveCount = filteredIncoming.length + filteredSent.length;
     final invitable = provider.invitableBookings;
     final currentBookingId =
         _selectedBookingId ?? (invitable.isNotEmpty ? invitable.first.id : null);
@@ -77,7 +98,12 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
         children: [
           // Sticky Header + Segmented 3-Column Tab Filter (Stitch)
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              widget.showTitleHeader ? 14 : 12,
+              16,
+              12,
+            ),
             decoration: const BoxDecoration(
               color: StitchTokens.background,
               border: Border(bottom: BorderSide(color: StitchTokens.border)),
@@ -85,60 +111,63 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Undangan Bermain',
-                        style: StitchTokens.h2,
-                      ),
-                    ),
-                    Text(
-                      '${filteredIncoming.length} ${_tabWord(_activeTab)}',
-                      style: StitchTokens.labelSm,
-                    ),
-                    const SizedBox(width: 10),
-                    // Pintasan ke layar penuh Notifikasi Stitch
-                    InkWell(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => const NotificationsScreen(),
-                          ),
-                        );
-                      },
-                      borderRadius: BorderRadius.circular(
-                        StitchTokens.radiusMd,
-                      ),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: StitchTokens.surface,
-                          borderRadius: BorderRadius.circular(
-                            StitchTokens.radiusMd,
-                          ),
-                          border: Border.all(color: StitchTokens.border),
-                        ),
-                        alignment: Alignment.center,
-                        child: Badge(
-                          backgroundColor: StitchTokens.primary,
-                          textColor: StitchTokens.onPrimary,
-                          isLabelVisible: provider.unreadNotificationCount > 0,
-                          label: Text('${provider.unreadNotificationCount}'),
-                          child: const Icon(
-                            Icons.notifications_outlined,
-                            size: 20,
-                            color: StitchTokens.textPrimary,
-                          ),
+                if (widget.showTitleHeader) ...[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Undangan Bermain',
+                          style: StitchTokens.h2,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
+                      Text(
+                        '$totalActiveCount ${_tabWord(_activeTab)}',
+                        style: StitchTokens.labelSm,
+                      ),
+                      const SizedBox(width: 10),
+                      // Pintasan ke layar penuh Notifikasi Stitch
+                      InkWell(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => const NotificationsScreen(),
+                            ),
+                          );
+                        },
+                        borderRadius: BorderRadius.circular(
+                          StitchTokens.radiusMd,
+                        ),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: StitchTokens.surface,
+                            borderRadius: BorderRadius.circular(
+                              StitchTokens.radiusMd,
+                            ),
+                            border: Border.all(color: StitchTokens.border),
+                          ),
+                          alignment: Alignment.center,
+                          child: Badge(
+                            backgroundColor: StitchTokens.primary,
+                            textColor: StitchTokens.onPrimary,
+                            isLabelVisible:
+                                provider.unreadNotificationCount > 0,
+                            label: Text('${provider.unreadNotificationCount}'),
+                            child: const Icon(
+                              Icons.notifications_outlined,
+                              size: 20,
+                              color: StitchTokens.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ],
 
                 // Segmented Control 3 Kolom (`rounded-pill` `bg-surface-elevated`)
                 Container(
@@ -153,6 +182,7 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
                     children: tabs.map((entry) {
                       final (label, status) = entry;
                       final selected = _activeTab == status;
+                      final tabCount = _countForStatus(provider, status);
                       return Expanded(
                         child: InkWell(
                           onTap: () => setState(() => _activeTab = status),
@@ -171,7 +201,7 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
                               ),
                             ),
                             child: Text(
-                              label,
+                              '$label ($tabCount)',
                               style: StitchTokens.labelSm.copyWith(
                                 color: selected
                                     ? StitchTokens.onPrimary
@@ -189,20 +219,28 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
           ),
 
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+            child: RefreshIndicator(
+              color: StitchTokens.primary,
+              backgroundColor: StitchTokens.surface,
+              onRefresh: () async {
+                HapticFeedback.lightImpact();
+                await Future<void>.delayed(const Duration(milliseconds: 350));
+              },
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
               children: [
-                if (filteredIncoming.isEmpty)
+                if (filteredIncoming.isEmpty && filteredSent.isEmpty)
                   StitchCard(
                     child: Text(
-                      'Tidak ada undangan masuk berstatus ${_tabWord(_activeTab)}.',
+                      'Tidak ada undangan berstatus ${_tabWord(_activeTab)}.',
                       textAlign: TextAlign.center,
                       style: StitchTokens.bodyMd.copyWith(
                         color: StitchTokens.textSecondary,
                       ),
                     ),
                   )
-                else
+                else ...[
                   ...filteredIncoming.map((inv) {
                     final senderLabel = inv.senderName ?? inv.senderId;
                     return Padding(
@@ -320,6 +358,97 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
                       ),
                     );
                   }),
+                  ...filteredSent.map((inv) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: StitchCard(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  width: 40,
+                                  height: 40,
+                                  decoration: BoxDecoration(
+                                    color: StitchTokens.surfaceElevated,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: StitchTokens.border,
+                                    ),
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    _initials(inv.recipientIdentifier),
+                                    style: StitchTokens.bodyStrong.copyWith(
+                                      color: StitchTokens.primary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Mengundang',
+                                        style: StitchTokens.labelSm,
+                                      ),
+                                      Text(
+                                        inv.recipientIdentifier,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: StitchTokens.bodyStrong,
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                StitchInvitationBadge(status: inv.status),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            Container(
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: StitchTokens.surfaceElevated,
+                                borderRadius: BorderRadius.circular(
+                                  StitchTokens.radiusMd,
+                                ),
+                                border: Border.all(color: StitchTokens.border),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    inv.courtName ?? 'Lapangan CourtMate',
+                                    style: StitchTokens.bodyStrong,
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Row(
+                                    children: [
+                                      const Icon(
+                                        Icons.calendar_today_outlined,
+                                        size: 14,
+                                        color: StitchTokens.textSecondary,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Expanded(
+                                        child: Text(
+                                          inv.scheduleLabel ?? inv.bookingId,
+                                          style: StitchTokens.labelSm,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
+                ],
 
                 const SizedBox(height: 12),
 
@@ -438,6 +567,7 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
                     ),
                   ),
               ],
+            ),
             ),
           ),
         ],

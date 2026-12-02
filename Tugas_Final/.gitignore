@@ -59,3 +59,11 @@ firebase-debug.log*
 firestore-debug.log*
 ui-debug.log*
 pubsub-debug.log*
+
+# Firebase Admin SDK credentials (never commit)
+*serviceAccount*.json
+*service-account*.json
+*firebase-admin*.json
+
+# Android generated build files
+/android/build/

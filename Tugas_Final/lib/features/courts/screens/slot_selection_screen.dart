@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
+
 import '../../../core/routes/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../models/court_model.dart';
 import '../../../models/slot_model.dart';
 import '../../../services/court_repository.dart';
+import '../../../widgets/courtmate_skeleton.dart';
 
 class SlotSelectionScreen extends StatefulWidget {
   const SlotSelectionScreen({
@@ -64,7 +67,8 @@ class _SlotSelectionScreenState extends State<SlotSelectionScreen> {
   @override
   Widget build(BuildContext context) {
     final routeArg = ModalRoute.of(context)?.settings.arguments;
-    final resolvedCourt = widget.court ??
+    final resolvedCourt =
+        widget.court ??
         (routeArg is CourtModel ? routeArg : CourtRepository.demoCourts.first);
     final now = widget.referenceNow ?? DateTime.now();
 
@@ -221,14 +225,7 @@ class _SlotSelectionScreenState extends State<SlotSelectionScreen> {
                   builder: (context, snapshot) {
                     if (snapshot.connectionState == ConnectionState.waiting &&
                         !snapshot.hasData) {
-                      return const Padding(
-                        padding: EdgeInsets.symmetric(vertical: 32),
-                        child: Center(
-                          child: CircularProgressIndicator(
-                            color: AppColors.primary,
-                          ),
-                        ),
-                      );
+                      return const SlotGridSkeleton();
                     }
 
                     if (snapshot.hasError) {
@@ -286,7 +283,10 @@ class _SlotSelectionScreenState extends State<SlotSelectionScreen> {
                           selectable: selectable,
                           isSelected: isSelected,
                           onTap: selectable
-                              ? () => setState(() => _selectedSlot = slot)
+                              ? () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _selectedSlot = slot);
+                                }
                               : null,
                         );
                       },
@@ -322,14 +322,23 @@ class _SlotSelectionScreenState extends State<SlotSelectionScreen> {
                             color: AppColors.textSecondary,
                           ),
                         ),
-                        Text(
-                          _selectedSlot != null
-                              ? _rupiahFormat.format(_selectedSlot!.price)
-                              : 'Rp 0',
-                          style: const TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w600,
-                            color: AppColors.textPrimary,
+                        AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 200),
+                          child: Text(
+                            _selectedSlot != null
+                                ? _rupiahFormat.format(_selectedSlot!.price)
+                                : 'Rp 0',
+                            key: ValueKey(_selectedSlot?.price ?? 0),
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [
+                                FontFeature.tabularFigures(),
+                              ],
+                              color: _selectedSlot != null
+                                  ? AppColors.primary
+                                  : AppColors.textPrimary,
+                            ),
                           ),
                         ),
                       ],
@@ -340,6 +349,7 @@ class _SlotSelectionScreenState extends State<SlotSelectionScreen> {
                     onPressed: _selectedSlot == null
                         ? null
                         : () {
+                            HapticFeedback.lightImpact();
                             Navigator.pushNamed(
                               context,
                               AppRoutes.booking,
