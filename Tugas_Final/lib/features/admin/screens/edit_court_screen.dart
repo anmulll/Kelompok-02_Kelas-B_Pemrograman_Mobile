@@ -7,6 +7,7 @@ import '../../../core/utils/app_error_mapper.dart';
 import '../../../services/court_repository.dart';
 import '../../../widgets/court_photo_view.dart';
 import '../../../widgets/courtmate_pressable.dart';
+import '../widgets/court_photo_picker_sheet.dart';
 import 'court_location_picker_screen.dart';
 
 class EditCourtScreen extends StatefulWidget {
@@ -293,6 +294,28 @@ class _EditCourtScreenState extends State<EditCourtScreen> {
     if (lower.contains('ruang ganti')) return Icons.checkroom_outlined;
     if (lower.contains('tribun')) return Icons.stadium_outlined;
     return Icons.check_circle_outline;
+  }
+
+  Future<void> _pickPhoto() async {
+    final result = await CourtPhotoPickerSheet.show(
+      context,
+      hasExistingPhoto: _imageUrl != null && _imageUrl!.trim().isNotEmpty,
+    );
+    if (!mounted || result == null) return;
+
+    setState(() {
+      _imageUrl = result.cleared ? null : result.imageUrl;
+    });
+
+    if (result.cleared) {
+      AppErrorMapper.showFeedback(context, 'Foto lapangan dihapus.');
+    } else if (result.imageUrl != null) {
+      AppErrorMapper.showFeedback(
+        context,
+        'Foto lapangan berhasil diperbarui.',
+        isSuccess: true,
+      );
+    }
   }
 
   Future<void> _pickLocation() async {
@@ -673,13 +696,16 @@ class _EditCourtScreenState extends State<EditCourtScreen> {
               clipBehavior: Clip.antiAlias,
               child: Column(
                 children: [
-                  SizedBox(
-                    height: 150,
-                    width: double.infinity,
-                    child: CourtPhotoView(
-                      imageUrl: imageUrl,
-                      sportTypes: [_sport],
-                      showBottomScrim: false,
+                  GestureDetector(
+                    onTap: _pickPhoto,
+                    child: SizedBox(
+                      height: 150,
+                      width: double.infinity,
+                      child: CourtPhotoView(
+                        imageUrl: imageUrl,
+                        sportTypes: [_sport],
+                        showBottomScrim: false,
+                      ),
                     ),
                   ),
                   Padding(
@@ -693,12 +719,7 @@ class _EditCourtScreenState extends State<EditCourtScreen> {
                           ),
                         ),
                         TextButton(
-                          onPressed: () {
-                            AppErrorMapper.showFeedback(
-                              context,
-                              'Foto otomatis menyesuaikan cabang olahraga yang dipilih.',
-                            );
-                          },
+                          onPressed: _pickPhoto,
                           child: const Text(
                             'Ganti',
                             style: TextStyle(color: text),

@@ -5,6 +5,8 @@ import 'package:latlong2/latlong.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../core/utils/app_error_mapper.dart';
 import '../../../services/court_repository.dart';
+import '../../../widgets/court_photo_view.dart';
+import '../widgets/court_photo_picker_sheet.dart';
 import 'court_location_picker_screen.dart';
 
 class AddCourtScreen extends StatefulWidget {
@@ -55,6 +57,7 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
   TimeOfDay _closeTime = const TimeOfDay(hour: 22, minute: 0);
 
   LatLng? _selectedLocation;
+  String? _selectedImageUrl;
   bool _isSaving = false;
   final CourtRepository _courtRepository = CourtRepository();
 
@@ -113,6 +116,24 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
     });
   }
 
+  Future<void> _pickPhoto() async {
+    final result = await CourtPhotoPickerSheet.show(
+      context,
+      hasExistingPhoto: _selectedImageUrl != null && _selectedImageUrl!.isNotEmpty,
+    );
+    if (!mounted || result == null) return;
+
+    setState(() {
+      _selectedImageUrl = result.cleared ? null : result.imageUrl;
+    });
+
+    if (result.cleared) {
+      _showMessage('Foto lapangan dihapus.');
+    } else if (result.imageUrl != null) {
+      _showMessage('Foto lapangan berhasil dipilih.', isSuccess: true);
+    }
+  }
+
   void _showMessage(String message, {bool isError = false, bool isSuccess = false}) {
     AppErrorMapper.showFeedback(
       context,
@@ -166,6 +187,7 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
       },
       'slotDuration': _slotDuration,
       'description': _descriptionController.text.trim(),
+      'imageUrl': _selectedImageUrl ?? '',
       'verificationStatus': 'pending_verification',
       'isActive': false,
     };
@@ -398,44 +420,112 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
           children: [
-            // Photo placeholder
-            InkWell(
-              onTap: () {
-                _showMessage('Fitur unggah foto akan ditambahkan selanjutnya.');
-              },
-              borderRadius: BorderRadius.circular(20),
-              child: Container(
-                height: 140,
+            // Photo picker & preview
+            if (_selectedImageUrl != null && _selectedImageUrl!.isNotEmpty)
+              Container(
                 decoration: BoxDecoration(
-                  color: elevated,
-                  border: Border.all(color: border, width: 1.5),
+                  color: surface,
+                  border: Border.all(color: border),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                clipBehavior: Clip.antiAlias,
+                child: Column(
                   children: [
-                    CircleAvatar(
-                      radius: 23,
-                      backgroundColor: surface,
-                      child: Icon(Icons.add_a_photo_outlined, color: primary),
-                    ),
-                    SizedBox(height: 12),
-                    Text(
-                      'Tambah Foto Lapangan',
-                      style: TextStyle(
-                        color: textPrimary,
-                        fontWeight: FontWeight.w600,
+                    GestureDetector(
+                      onTap: _pickPhoto,
+                      child: SizedBox(
+                        height: 165,
+                        width: double.infinity,
+                        child: CourtPhotoView(
+                          imageUrl: _selectedImageUrl,
+                          sportTypes: [_selectedSport],
+                          showBottomScrim: false,
+                        ),
                       ),
                     ),
-                    SizedBox(height: 5),
-                    Text(
-                      'Kamera atau Galeri · Maks. 5 MB',
-                      style: TextStyle(color: textSecondary, fontSize: 11),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.check_circle_outline,
+                            size: 16,
+                            color: primary,
+                          ),
+                          const SizedBox(width: 8),
+                          const Expanded(
+                            child: Text(
+                              'Foto utama lapangan siap diunggah',
+                              style: TextStyle(
+                                color: textSecondary,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: _pickPhoto,
+                            child: const Text(
+                              'Ganti',
+                              style: TextStyle(
+                                color: textPrimary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () {
+                              setState(() => _selectedImageUrl = null);
+                            },
+                            child: const Text(
+                              'Hapus',
+                              style: TextStyle(color: AppColors.error),
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
+              )
+            else
+              InkWell(
+                onTap: _pickPhoto,
+                borderRadius: BorderRadius.circular(20),
+                child: Container(
+                  height: 144,
+                  decoration: BoxDecoration(
+                    color: elevated,
+                    border: Border.all(color: border, width: 1.5),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: const Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      CircleAvatar(
+                        radius: 23,
+                        backgroundColor: surface,
+                        child: Icon(Icons.add_a_photo_outlined, color: primary),
+                      ),
+                      SizedBox(height: 12),
+                      Text(
+                        'Tambah Foto Lapangan',
+                        style: TextStyle(
+                          color: textPrimary,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      SizedBox(height: 5),
+                      Text(
+                        'Galeri, Kamera, atau Foto Preset',
+                        style: TextStyle(color: textSecondary, fontSize: 11),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-            ),
             const SizedBox(height: 16),
 
             // Basic information
