@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../../core/routes/app_routes.dart';
+import '../../../core/utils/app_error_mapper.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../models/booking_model.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/booking_provider.dart';
+import '../../../widgets/booking_qr_pass.dart';
 import '../../booking/widgets/stitch_ui.dart';
 
 /// Layar 5 Stitch: `CourtMate — Detail Booking` (`node_16860468909755274940`)
@@ -38,8 +41,10 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
     );
     if (ok && mounted) {
       _inviteEmailController.clear();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Undangan bermain telah dikirim.')),
+      AppErrorMapper.showFeedback(
+        context,
+        'Undangan bermain telah dikirim.',
+        isSuccess: true,
       );
     }
   }
@@ -188,9 +193,11 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                 onLeadingTap: () => Navigator.maybePop(context),
               ),
               Expanded(
-                child: ListView(
+                child: SingleChildScrollView(
                   padding: const EdgeInsets.all(16),
-                  children: [
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
                     // Kartu Informasi Lengkap Booking
                     StitchCard(
                       child: Column(
@@ -213,10 +220,38 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                             currentBooking.courtName ?? currentBooking.courtId,
                             style: StitchTokens.h2,
                           ),
-                          const SizedBox(height: 12),
-                          _DetailRow(
-                            label: 'Kode Referensi',
-                            value: currentBooking.id.toUpperCase(),
+                          const StitchTicketDivider(),
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Expanded(
+                                child: _DetailRow(
+                                  label: 'Kode Referensi',
+                                  value: currentBooking.id.toUpperCase(),
+                                ),
+                              ),
+                              IconButton(
+                                tooltip: 'Salin kode booking',
+                                visualDensity: VisualDensity.compact,
+                                onPressed: () {
+                                  Clipboard.setData(
+                                    ClipboardData(
+                                      text: currentBooking.id.toUpperCase(),
+                                    ),
+                                  );
+                                  AppErrorMapper.showFeedback(
+                                    context,
+                                    'Kode booking disalin ke clipboard.',
+                                    isSuccess: true,
+                                  );
+                                },
+                                icon: const Icon(
+                                  Icons.copy_rounded,
+                                  size: 16,
+                                  color: StitchTokens.primary,
+                                ),
+                              ),
+                            ],
                           ),
                           const Divider(height: 1, color: StitchTokens.border),
                           _DetailRow(
@@ -237,6 +272,17 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                               currentBooking.amount,
                             ),
                           ),
+                          if (currentBooking.bookingStatus ==
+                                  BookingStatus.confirmed ||
+                              currentBooking.bookingStatus ==
+                                  BookingStatus.completed) ...[
+                            const StitchTicketDivider(),
+                            Center(
+                              child: BookingQrPass(
+                                bookingId: currentBooking.id,
+                              ),
+                            ),
+                          ],
                           const SizedBox(height: 12),
                           Container(
                             padding: const EdgeInsets.all(12),
@@ -401,7 +447,8 @@ class _BookingDetailScreenState extends State<BookingDetailScreen> {
                             ? null
                             : () => _confirmCancel(currentBooking),
                       ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ],

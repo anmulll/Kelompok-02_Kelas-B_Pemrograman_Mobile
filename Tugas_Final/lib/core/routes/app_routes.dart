@@ -9,6 +9,7 @@ import '../../features/courts/screens/court_detail_screen.dart';
 import '../../features/courts/screens/slot_selection_screen.dart';
 import '../../features/explore/screens/explore_screen.dart';
 import '../../features/explore/screens/map_view_screen.dart';
+import '../../features/invitation/screens/notifications_screen.dart';
 import '../../features/payment/screens/payment_screen.dart';
 import '../../features/splash/screens/splash_screen.dart';
 import '../../features/profile/screens/edit_profile_route_guard.dart';
@@ -26,6 +27,7 @@ class AppRoutes {
   static const String slotSelection = '/slot-selection';
   static const String booking = '/booking';
   static const String payment = '/payment';
+  static const String notifications = '/notifications';
   static const String admin = '/admin';
   static const String editProfile = '/edit-profile';
 
@@ -40,6 +42,7 @@ class AppRoutes {
     slotSelection: (_) => const SlotSelectionScreen(),
     booking: (_) => const BookingScreen(),
     payment: (_) => const PaymentScreen(),
+    notifications: (_) => const NotificationsScreen(),
     admin: (_) => const AdminRouteGuard(),
     editProfile: (_) => const EditProfileRouteGuard(),
   };

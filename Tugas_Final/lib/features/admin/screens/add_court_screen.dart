@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:latlong2/latlong.dart';
 
-import 'court_location_picker_screen.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/app_error_mapper.dart';
 import '../../../services/court_repository.dart';
+import 'court_location_picker_screen.dart';
 
 class AddCourtScreen extends StatefulWidget {
   const AddCourtScreen({super.key});
@@ -13,13 +15,13 @@ class AddCourtScreen extends StatefulWidget {
 }
 
 class _AddCourtScreenState extends State<AddCourtScreen> {
-  static const Color background = Color(0xFF0B0B0C);
-  static const Color surface = Color(0xFF141516);
-  static const Color elevated = Color(0xFF1C1D1F);
-  static const Color primary = Color(0xFFC3F53C);
-  static const Color border = Color(0xFF232528);
-  static const Color textPrimary = Color(0xFFF2F3F0);
-  static const Color textSecondary = Color(0xFF8B8D88);
+  static const Color background = AppColors.background;
+  static const Color surface = AppColors.surface;
+  static const Color elevated = AppColors.surfaceElevated;
+  static const Color primary = AppColors.primary;
+  static const Color border = AppColors.border;
+  static const Color textPrimary = AppColors.textPrimary;
+  static const Color textSecondary = AppColors.textSecondary;
 
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
@@ -111,10 +113,13 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
     });
   }
 
-  void _showMessage(String message) {
-    ScaffoldMessenger.of(
+  void _showMessage(String message, {bool isError = false, bool isSuccess = false}) {
+    AppErrorMapper.showFeedback(
       context,
-    ).showSnackBar(SnackBar(content: Text(message), backgroundColor: elevated));
+      message,
+      isError: isError,
+      isSuccess: isSuccess,
+    );
   }
 
   Future<void> _saveCourt() async {
@@ -172,7 +177,10 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
       Navigator.pop(context, result);
     } catch (error) {
       if (!mounted) return;
-      _showMessage('Gagal menyimpan lapangan: $error');
+      _showMessage(
+        'Gagal menyimpan lapangan: ${AppErrorMapper.toFriendlyMessage(error)}',
+        isError: true,
+      );
     } finally {
       if (mounted) {
         setState(() => _isSaving = false);
@@ -421,7 +429,7 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
                     ),
                     SizedBox(height: 5),
                     Text(
-                      'Kamera atau Galeri Ãƒâ€šÃ‚Â· Maks. 5 MB',
+                      'Kamera atau Galeri · Maks. 5 MB',
                       style: TextStyle(color: textSecondary, fontSize: 11),
                     ),
                   ],
@@ -555,7 +563,7 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
                         children: [
                           _fieldLabel('Durasi Slot'),
                           DropdownButtonFormField<int>(
-                            value: _slotDuration,
+                            initialValue: _slotDuration,
                             dropdownColor: elevated,
                             style: const TextStyle(
                               color: textPrimary,

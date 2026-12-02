@@ -1,4 +1,4 @@
-﻿import { createRequire } from "node:module";
+import { createRequire } from "node:module";
 import { createConnection } from "node:net";
 
 const require = createRequire(import.meta.url);
@@ -481,6 +481,21 @@ for (const user of USERS) {
   });
 
   // Lapangan.
+  const defaultCourtImage = (sportTypes = []) => {
+    const primary = (sportTypes[0] || "").toLowerCase();
+    if (primary.includes("badminton")) {
+      return "assets/images/courts/badminton_nusantara.jpg";
+    }
+    if (
+      primary.includes("tenis") ||
+      primary.includes("basket") ||
+      primary.includes("voli")
+    ) {
+      return "assets/images/courts/tenis_senayan.jpg";
+    }
+    return "assets/images/courts/futsal_merdeka.jpg";
+  };
+
   for (const court of COURTS) {
     firestoreWrites.push({
       ref: db.collection("courts").doc(court.id),
@@ -503,7 +518,7 @@ for (const user of USERS) {
         verificationStatus: court.verificationStatus,
         isActive: court.isActive,
         slotDuration: 60,
-        imageUrl: null,
+        imageUrl: court.imageUrl ?? defaultCourtImage(court.sportTypes),
         description: court.description,
         createdAt: nowTimestamp,
         updatedAt: nowTimestamp,
@@ -689,6 +704,7 @@ for (const user of USERS) {
   for (const user of AUTH_USERS) {
     await ensureAuthUser(user);
   }
+  await auth.setCustomUserClaims(ADMIN.uid, { role: "admin" });
 
   await commitInChunks(firestoreWrites);
   await commitInChunks(finalSlotWrites);

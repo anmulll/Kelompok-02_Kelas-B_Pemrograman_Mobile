@@ -99,12 +99,12 @@ class _MapViewScreenState extends State<MapViewScreen> {
           height: 22,
           child: Container(
             decoration: BoxDecoration(
-              color: const Color(0xFF38BDF8),
+              color: AppColors.info,
               shape: BoxShape.circle,
               border: Border.all(color: Colors.white, width: 3),
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFF38BDF8).withValues(alpha: 0.45),
+                  color: AppColors.info.withValues(alpha: 0.45),
                   blurRadius: 8,
                 ),
               ],

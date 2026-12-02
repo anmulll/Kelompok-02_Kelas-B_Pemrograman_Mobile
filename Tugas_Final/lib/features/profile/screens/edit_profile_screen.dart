@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/app_error_mapper.dart';
 import '../../../providers/auth_provider.dart';
 
 class EditProfileScreen extends StatefulWidget {
@@ -37,13 +39,13 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.dispose();
   }
 
-  static const Color backgroundColor = Color(0xFF0B0B0C);
-  static const Color surfaceColor = Color(0xFF141516);
-  static const Color elevatedColor = Color(0xFF1C1D1F);
-  static const Color primaryColor = Color(0xFFC3F53C);
-  static const Color borderColor = Color(0xFF232528);
-  static const Color textColor = Color(0xFFF2F3F0);
-  static const Color secondaryColor = Color(0xFF8B8D88);
+  static const Color backgroundColor = AppColors.background;
+  static const Color surfaceColor = AppColors.surface;
+  static const Color elevatedColor = AppColors.surfaceElevated;
+  static const Color primaryColor = AppColors.primary;
+  static const Color borderColor = AppColors.border;
+  static const Color textColor = AppColors.textPrimary;
+  static const Color secondaryColor = AppColors.textSecondary;
 
   Future<void> _saveProfile() async {
     if (!_formKey.currentState!.validate()) return;
@@ -59,20 +61,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     if (!mounted) return;
 
     if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Profil berhasil diperbarui.'),
-          backgroundColor: Color(0xFF242A18),
-        ),
+      AppErrorMapper.showFeedback(
+        context,
+        'Profil berhasil diperbarui.',
+        isSuccess: true,
       );
 
       Navigator.pop(context);
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(auth.errorMessage ?? 'Gagal menyimpan profil.'),
-          backgroundColor: const Color(0xFF6D2822),
-        ),
+      AppErrorMapper.showFeedback(
+        context,
+        auth.errorMessage ?? 'Gagal menyimpan profil.',
+        isError: true,
       );
     }
   }
@@ -88,7 +88,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       prefixIcon: prefixIcon,
       suffixIcon: suffixIcon,
       filled: true,
-      fillColor: enabled ? elevatedColor : const Color(0xFF111213),
+      fillColor: enabled ? elevatedColor : surfaceColor,
       hintStyle: const TextStyle(color: secondaryColor),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
       border: OutlineInputBorder(

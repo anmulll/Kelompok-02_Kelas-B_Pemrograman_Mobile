@@ -1,13 +1,23 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/routes/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/currency_formatter.dart';
+import '../../../models/booking_model.dart';
 import '../../../models/court_model.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../providers/booking_provider.dart';
 import '../../../providers/court_provider.dart';
 import '../../../services/firebase_bootstrap.dart';
 import '../../../services/location_service.dart';
+import '../../../widgets/courtmate_brand_mark.dart';
+import '../../../widgets/courtmate_pressable.dart';
+import '../../../widgets/courtmate_shell_chrome.dart';
+import '../../../widgets/courtmate_skeleton.dart';
+import '../../history/screens/booking_detail_screen.dart';
 import '../../history/screens/booking_history_screen.dart';
 import '../../invitation/screens/invitations_screen.dart';
 import '../../profile/screens/profile_screen.dart';
@@ -28,10 +38,40 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
   bool _didInitRouteTab = false;
 
   static const List<Widget> _pages = [
-    ExploreTabView(),
-    BookingHistoryScreen(),
-    InvitationsScreen(),
+    ExploreTabView(showTitleHeader: false),
+    BookingHistoryScreen(showTitleHeader: false),
+    InvitationsScreen(showTitleHeader: false),
     ProfileScreen(),
+  ];
+
+  static const List<String> _tabTitles = [
+    'Jelajah Lapangan',
+    'Booking Saya',
+    'Undangan Bermain',
+    'Profil Saya',
+  ];
+
+  static const List<CourtMateNavItem> _navItems = [
+    CourtMateNavItem(
+      label: 'Eksplor',
+      icon: Icons.explore_outlined,
+      selectedIcon: Icons.explore,
+    ),
+    CourtMateNavItem(
+      label: 'Booking',
+      icon: Icons.receipt_long_outlined,
+      selectedIcon: Icons.receipt_long,
+    ),
+    CourtMateNavItem(
+      label: 'Undangan',
+      icon: Icons.group_add_outlined,
+      selectedIcon: Icons.group_add,
+    ),
+    CourtMateNavItem(
+      label: 'Profil',
+      icon: Icons.person_outline,
+      selectedIcon: Icons.person,
+    ),
   ];
 
   @override
@@ -52,77 +92,133 @@ class _HomeShellScreenState extends State<HomeShellScreen> {
     }
   }
 
+  int _safeUnreadNotificationCount(BuildContext context) {
+    try {
+      return context.watch<BookingProvider>().unreadNotificationCount;
+    } on ProviderNotFoundException {
+      return 0;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
+    final unreadCount = _safeUnreadNotificationCount(context);
+    final userName = auth.currentUser?.name.trim() ?? '';
+    final initial = userName.isNotEmpty ? userName[0].toUpperCase() : null;
 
     return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: false,
-        title: const Text('CourtMate'),
+      appBar: CourtMateShellAppBar(
+        eyebrow: 'CourtMate',
+        title: _tabTitles[_selectedIndex],
         actions: [
-          if (auth.isAdmin)
-            IconButton(
-              tooltip: 'Panel Admin',
-              onPressed: () => Navigator.pushNamed(context, AppRoutes.admin),
-              icon: const Icon(Icons.admin_panel_settings_outlined),
+          if (_selectedIndex == 0)
+            CourtMateHeaderActionButton(
+              tooltip: 'Buka Peta Lapangan',
+              onTap: () => Navigator.pushNamed(context, AppRoutes.exploreMap),
+              icon: Icons.map_outlined,
+              iconColor: AppColors.primary,
             ),
-          IconButton(
-            tooltip: auth.isAuthenticated ? 'Profil' : 'Masuk',
-            onPressed: () {
-              if (!auth.isAuthenticated) {
-                Navigator.pushNamed(context, AppRoutes.login);
-              } else {
-                setState(() => _selectedIndex = 3);
-              }
-            },
-            icon: const Icon(Icons.account_circle_outlined),
+          if (auth.isAdmin)
+            CourtMateHeaderActionButton(
+              tooltip: 'Panel Admin',
+              onTap: () => Navigator.pushNamed(context, AppRoutes.admin),
+              icon: Icons.admin_panel_settings_outlined,
+              iconColor: AppColors.primary,
+            ),
+          CourtMateHeaderActionButton(
+            tooltip: 'Notifikasi',
+            onTap: () => Navigator.pushNamed(context, AppRoutes.notifications),
+            icon: Icons.notifications_outlined,
+            badgeCount: unreadCount,
           ),
+          if (_selectedIndex != 3)
+            Padding(
+              padding: const EdgeInsets.only(left: 8),
+              child: Tooltip(
+                message: auth.isAuthenticated ? 'Profil' : 'Masuk',
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(11),
+                  onTap: () {
+                    if (!auth.isAuthenticated) {
+                      Navigator.pushNamed(context, AppRoutes.login);
+                    } else {
+                      setState(() => _selectedIndex = 3);
+                    }
+                  },
+                  child: Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: auth.isAuthenticated
+                          ? AppColors.surfaceElevated
+                          : AppColors.surface,
+                      borderRadius: BorderRadius.circular(11),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: Center(
+                      child: initial != null
+                          ? Text(
+                              initial,
+                              style: const TextStyle(
+                                color: AppColors.primary,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 14,
+                              ),
+                            )
+                          : const Icon(
+                              Icons.person_outline,
+                              size: 19,
+                              color: AppColors.textSecondary,
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
-      body: _pages[_selectedIndex],
-      bottomNavigationBar: NavigationBar(
+      body: CourtMateTabBody(
+        index: _selectedIndex,
+        child: _pages[_selectedIndex],
+      ),
+      bottomNavigationBar: CourtMateBottomNav(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (index) =>
             setState(() => _selectedIndex = index),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.explore_outlined),
-            selectedIcon: Icon(Icons.explore),
-            label: 'Eksplor',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
-            label: 'Booking',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.group_add_outlined),
-            selectedIcon: Icon(Icons.group_add),
-            label: 'Undangan',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Profil',
-          ),
-        ],
+        items: _navItems,
       ),
     );
   }
 }
 
 class ExploreTabView extends StatefulWidget {
-  const ExploreTabView({super.key, this.autoInitialize = true});
+  const ExploreTabView({
+    super.key,
+    this.autoInitialize = true,
+    this.showTitleHeader = true,
+  });
 
   final bool autoInitialize;
+  final bool showTitleHeader;
 
   @override
   State<ExploreTabView> createState() => _ExploreTabViewState();
 }
 
+enum _ExploreSortOption {
+  recommended('Default'),
+  cheapest('Termurah'),
+  expensive('Termahal'),
+  nameAsc('Nama A–Z');
+
+  const _ExploreSortOption(this.label);
+  final String label;
+}
+
 class _ExploreTabViewState extends State<ExploreTabView> {
   final TextEditingController _searchController = TextEditingController();
+  _ExploreSortOption _sortOption = _ExploreSortOption.recommended;
 
   @override
   void initState() {
@@ -148,18 +244,252 @@ class _ExploreTabViewState extends State<ExploreTabView> {
     Navigator.pushNamed(context, AppRoutes.courtDetail, arguments: court);
   }
 
+  String? _safeFirstName(BuildContext context) {
+    try {
+      final raw = context.watch<AuthProvider>().currentUser?.name.trim() ?? '';
+      if (raw.isEmpty) return null;
+      return raw.split(RegExp(r'\s+')).first;
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  BookingModel? _safeNextUpcomingBooking(BuildContext context) {
+    try {
+      final auth = context.watch<AuthProvider>();
+      if (!auth.isAuthenticated) return null;
+      final bp = context.watch<BookingProvider>();
+      final now = DateTime.now();
+      final upcoming = bp.bookings
+          .where(
+            (b) =>
+                (b.bookingStatus == BookingStatus.confirmed ||
+                    b.bookingStatus == BookingStatus.pendingPayment) &&
+                b.endAt.isAfter(now),
+          )
+          .toList()
+        ..sort((a, b) => a.startAt.compareTo(b.startAt));
+      return upcoming.isNotEmpty ? upcoming.first : null;
+    } on ProviderNotFoundException {
+      return null;
+    }
+  }
+
+  List<CourtModel> _applySort(List<CourtModel> source) {
+    if (_sortOption == _ExploreSortOption.recommended) return source;
+    final list = List<CourtModel>.from(source);
+    switch (_sortOption) {
+      case _ExploreSortOption.recommended:
+        return list;
+      case _ExploreSortOption.cheapest:
+        list.sort(
+          (a, b) => (a.startingHourlyPrice ?? 999999999)
+              .compareTo(b.startingHourlyPrice ?? 999999999),
+        );
+        return list;
+      case _ExploreSortOption.expensive:
+        list.sort(
+          (a, b) => (b.startingHourlyPrice ?? 0)
+              .compareTo(a.startingHourlyPrice ?? 0),
+        );
+        return list;
+      case _ExploreSortOption.nameAsc:
+        list.sort(
+          (a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
+        return list;
+    }
+  }
+
+  void _showSortBottomSheet() {
+    HapticFeedback.selectionClick();
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        side: BorderSide(color: AppColors.border),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'Urutkan Lapangan',
+                  style: TextStyle(
+                    color: AppColors.textPrimary,
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ..._ExploreSortOption.values.map((option) {
+                  final selected = _sortOption == option;
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(14),
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        setState(() => _sortOption = option);
+                        Navigator.pop(sheetCtx);
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? AppColors.surfaceElevated
+                              : AppColors.background,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: selected
+                                ? AppColors.primary
+                                : AppColors.border,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                option.label,
+                                style: TextStyle(
+                                  color: selected
+                                      ? AppColors.primary
+                                      : AppColors.textPrimary,
+                                  fontSize: 14,
+                                  fontWeight: selected
+                                      ? FontWeight.w700
+                                      : FontWeight.w500,
+                                ),
+                              ),
+                            ),
+                            if (selected)
+                              const Icon(
+                                Icons.check_circle_rounded,
+                                size: 18,
+                                color: AppColors.primary,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  );
+                }),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final courtProvider = context.watch<CourtProvider>();
-    final courts = courtProvider.courts;
+    final courts = _applySort(courtProvider.courts);
     final hint = FirebaseBootstrap.configurationHint;
+    final firstName = _safeFirstName(context);
+    final verifiedCount = courtProvider.verifiedCourts.length;
+    final nextBooking =
+        widget.showTitleHeader ? null : _safeNextUpcomingBooking(context);
 
     return RefreshIndicator(
       color: AppColors.primary,
+      backgroundColor: AppColors.surface,
       onRefresh: () => courtProvider.initializeDiscovery(),
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         children: [
+          if (!widget.showTitleHeader) ...[
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    firstName != null
+                        ? 'Siap main hari ini, $firstName?'
+                        : 'Temukan lapangan favoritmu hari ini',
+                    style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: -0.2,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.surface,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: AppColors.border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: const BoxDecoration(
+                          color: AppColors.primary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        '$verifiedCount aktif',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            if (nextBooking != null) ...[
+              _UpcomingBookingBanner(
+                booking: nextBooking,
+                onTap: () {
+                  context
+                      .read<BookingProvider>()
+                      .setActiveBooking(nextBooking.id);
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          BookingDetailScreen(bookingId: nextBooking.id),
+                    ),
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+            ],
+          ],
           if (hint != null) ...[
             Container(
               padding: const EdgeInsets.all(12),
@@ -192,74 +522,63 @@ class _ExploreTabViewState extends State<ExploreTabView> {
             const SizedBox(height: 12),
           ],
 
-          // Header Stitch: Brand + "Jelajah" + Tombol Peta
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
+          // Header Stitch: hanya ditampilkan jika dipakai standalone di luar HomeShell
+          if (widget.showTitleHeader) ...[
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Row(
+                  children: [
+                    CourtMateBrandMark(size: 36),
+                    SizedBox(width: 10),
+                    Text(
+                      'Jelajah',
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                  ],
+                ),
+                InkWell(
+                  onTap: () => Navigator.pushNamed(context, AppRoutes.exploreMap),
+                  borderRadius: BorderRadius.circular(999),
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 44),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceElevated,
-                      borderRadius: BorderRadius.circular(10),
+                      color: AppColors.surface,
+                      borderRadius: BorderRadius.circular(999),
                       border: Border.all(color: AppColors.border),
                     ),
-                    child: const Icon(
-                      Icons.sports_handball,
-                      size: 20,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  const Text(
-                    'Jelajah',
-                    style: TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textPrimary,
-                    ),
-                  ),
-                ],
-              ),
-              InkWell(
-                onTap: () => Navigator.pushNamed(context, AppRoutes.exploreMap),
-                borderRadius: BorderRadius.circular(999),
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 44),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.surface,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: AppColors.border),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(
-                        Icons.map_outlined,
-                        size: 18,
-                        color: AppColors.primary,
-                      ),
-                      SizedBox(width: 6),
-                      Text(
-                        'Peta',
-                        style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                          color: AppColors.textPrimary,
+                    child: const Row(
+                      children: [
+                        Icon(
+                          Icons.map_outlined,
+                          size: 18,
+                          color: AppColors.primary,
                         ),
-                      ),
-                    ],
+                        SizedBox(width: 6),
+                        Text(
+                          'Peta',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w500,
+                            color: AppColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
+              ],
+            ),
+            const SizedBox(height: 12),
+          ],
 
           // Search bar Stitch
           TextField(
@@ -311,17 +630,18 @@ class _ExploreTabViewState extends State<ExploreTabView> {
 
           const SizedBox(height: 16),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(
-                courtProvider.hasUserLocation
-                    ? 'LAPANGAN TERDEKAT'
-                    : 'DAFTAR LAPANGAN',
-                style: const TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.6,
-                  color: AppColors.textSecondary,
+              Expanded(
+                child: Text(
+                  courtProvider.hasUserLocation
+                      ? 'LAPANGAN TERDEKAT'
+                      : 'DAFTAR LAPANGAN',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.6,
+                    color: AppColors.textSecondary,
+                  ),
                 ),
               ),
               Text(
@@ -332,16 +652,64 @@ class _ExploreTabViewState extends State<ExploreTabView> {
                   color: AppColors.textSecondary,
                 ),
               ),
+              const SizedBox(width: 10),
+              InkWell(
+                onTap: _showSortBottomSheet,
+                borderRadius: BorderRadius.circular(999),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _sortOption != _ExploreSortOption.recommended
+                        ? AppColors.surfaceElevated
+                        : AppColors.surface,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: _sortOption != _ExploreSortOption.recommended
+                          ? AppColors.primary
+                          : AppColors.border,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.swap_vert_rounded,
+                        size: 14,
+                        color: _sortOption != _ExploreSortOption.recommended
+                            ? AppColors.primary
+                            : AppColors.textSecondary,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _sortOption == _ExploreSortOption.recommended
+                            ? 'Urutkan'
+                            : _sortOption.label,
+                        style: TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: _sortOption != _ExploreSortOption.recommended
+                              ? AppColors.primary
+                              : AppColors.textPrimary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 12),
 
           if (courtProvider.isLoading && courts.isEmpty)
-            const Padding(
-              padding: EdgeInsets.symmetric(vertical: 48),
-              child: Center(
-                child: CircularProgressIndicator(color: AppColors.primary),
-              ),
+            const Column(
+              children: [
+                CourtCardSkeleton(),
+                SizedBox(height: 14),
+                CourtCardSkeleton(),
+              ],
             )
           else if (courtProvider.errorMessage != null && courts.isEmpty)
             _ErrorStateBox(
@@ -369,6 +737,118 @@ class _ExploreTabViewState extends State<ExploreTabView> {
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _UpcomingBookingBanner extends StatelessWidget {
+  const _UpcomingBookingBanner({
+    required this.booking,
+    required this.onTap,
+  });
+
+  final BookingModel booking;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final isConfirmed = booking.bookingStatus == BookingStatus.confirmed;
+    final accent = isConfirmed ? AppColors.primary : AppColors.tertiary;
+    final schedule =
+        '${DateFormat('EEE, dd MMM').format(booking.startAt)} · '
+        '${CurrencyFormatter.formatSlotTimeRange(booking.startAt, booking.endAt)}';
+
+    return CourtMatePressable(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(18),
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppColors.surface,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: AppColors.border),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Container(width: 4, color: accent),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 12,
+                  ),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: AppColors.surfaceElevated,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: AppColors.border),
+                        ),
+                        child: Icon(
+                          isConfirmed
+                              ? Icons.qr_code_2_rounded
+                              : Icons.timer_outlined,
+                          size: 20,
+                          color: accent,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              isConfirmed
+                                  ? 'JADWAL MAIN TERDEKAT'
+                                  : 'MENUNGGU PEMBAYARAN',
+                              style: TextStyle(
+                                color: accent,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.6,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              booking.courtName ?? booking.courtId,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: AppColors.textPrimary,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              schedule,
+                              style: const TextStyle(
+                                color: AppColors.textSecondary,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const Icon(
+                        Icons.chevron_right_rounded,
+                        color: AppColors.textSecondary,
+                        size: 20,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

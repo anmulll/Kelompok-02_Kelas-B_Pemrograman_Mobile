@@ -1,8 +1,12 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/routes/app_routes.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../widgets/courtmate_pressable.dart';
+import '../../../widgets/courtmate_shell_chrome.dart';
+import 'add_court_screen.dart';
 import 'manage_courts_screen.dart';
 import 'admin_reservations_screen.dart';
 import 'admin_schedule_screen.dart';
@@ -36,63 +40,115 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     _slotsStream = _courtRepository.watchAllSlotsForDate(date: DateTime.now());
   }
 
-  static const Color backgroundColor = Color(0xFF0B0B0C);
-  static const Color surfaceColor = Color(0xFF141516);
-  static const Color elevatedColor = Color(0xFF1C1D1F);
-  static const Color primaryColor = Color(0xFFC3F53C);
-  static const Color secondaryColor = Color(0xFF8B8D88);
-  static const Color textColor = Color(0xFFF2F3F0);
-  static const Color borderColor = Color(0xFF232528);
-  static const Color orangeColor = Color(0xFFF5A65B);
-  static const Color errorColor = Color(0xFFF2705B);
+  static const Color backgroundColor = AppColors.background;
+  static const Color surfaceColor = AppColors.surface;
+  static const Color elevatedColor = AppColors.surfaceElevated;
+  static const Color primaryColor = AppColors.primary;
+  static const Color secondaryColor = AppColors.textSecondary;
+  static const Color textColor = AppColors.textPrimary;
+  static const Color borderColor = AppColors.border;
+  static const Color orangeColor = AppColors.tertiary;
+  static const Color errorColor = AppColors.error;
 
   Widget _buildMetricCard({
     required String title,
     required String value,
     required String subtitle,
     IconData icon = Icons.analytics_outlined,
+    Color accentColor = primaryColor,
+    double? progress,
+    VoidCallback? onTap,
   }) {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: surfaceColor,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: borderColor),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  title.toUpperCase(),
-                  style: const TextStyle(
-                    color: secondaryColor,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.8,
+    return CourtMatePressable(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      pressedScale: 0.965,
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: surfaceColor,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: borderColor),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    title.toUpperCase(),
+                    style: const TextStyle(
+                      color: secondaryColor,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.8,
+                    ),
+                  ),
+                ),
+                Container(
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: accentColor.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Icon(icon, size: 15, color: accentColor),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 240),
+              child: Text(
+                value,
+                key: ValueKey(value),
+                style: const TextStyle(
+                  color: textColor,
+                  fontSize: 22,
+                  fontWeight: FontWeight.w700,
+                  fontFeatures: [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+            if (progress != null) ...[
+              const SizedBox(height: 8),
+              TweenAnimationBuilder<double>(
+                tween: Tween<double>(begin: 0, end: progress.clamp(0.0, 1.0)),
+                duration: const Duration(milliseconds: 450),
+                curve: Curves.easeOutCubic,
+                builder: (context, animatedVal, _) => ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: animatedVal,
+                    minHeight: 5,
+                    backgroundColor: elevatedColor,
+                    valueColor: AlwaysStoppedAnimation<Color>(accentColor),
                   ),
                 ),
               ),
-              Icon(icon, size: 17, color: secondaryColor),
             ],
-          ),
-          const SizedBox(height: 18),
-          Text(
-            value,
-            style: const TextStyle(
-              color: textColor,
-              fontSize: 24,
-              fontWeight: FontWeight.w700,
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(color: secondaryColor, fontSize: 11),
+                  ),
+                ),
+                if (onTap != null)
+                  const Icon(
+                    Icons.chevron_right_rounded,
+                    size: 14,
+                    color: secondaryColor,
+                  ),
+              ],
             ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            subtitle,
-            style: const TextStyle(color: secondaryColor, fontSize: 11),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -177,51 +233,152 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         break;
     }
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: elevatedColor,
-              borderRadius: BorderRadius.circular(12),
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => _showQuickReservationSheet(booking, courtName, time, status, statusType),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: elevatedColor,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.stadium_outlined,
+                color: secondaryColor,
+                size: 19,
+              ),
             ),
-            child: const Icon(
-              Icons.stadium_outlined,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    courtName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: textColor,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 5),
+                  Text(
+                    '$customerId · $time',
+                    style: const TextStyle(color: secondaryColor, fontSize: 11),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            _buildStatusBadge(status, statusType),
+            const SizedBox(width: 4),
+            const Icon(
+              Icons.chevron_right_rounded,
+              size: 16,
               color: secondaryColor,
-              size: 19,
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showQuickReservationSheet(
+    BookingModel booking,
+    String courtName,
+    String time,
+    String statusLabel,
+    String statusType,
+  ) {
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: surfaceColor,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        side: BorderSide(color: borderColor),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  courtName,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    color: textColor,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: borderColor,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 5),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        courtName,
+                        style: const TextStyle(
+                          color: textColor,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                    _buildStatusBadge(statusLabel, statusType),
+                  ],
+                ),
+                const SizedBox(height: 8),
                 Text(
-                  '$customerId Â· $time',
-                  style: const TextStyle(color: secondaryColor, fontSize: 11),
+                  'Booking ${booking.id.toUpperCase()} · $time',
+                  style: const TextStyle(color: secondaryColor, fontSize: 12),
+                ),
+                const SizedBox(height: 14),
+                const Divider(color: borderColor, height: 1),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Nominal Transaksi',
+                      style: TextStyle(color: secondaryColor, fontSize: 12),
+                    ),
+                    Text(
+                      _formatRupiah(booking.amount),
+                      style: const TextStyle(
+                        color: primaryColor,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: () {
+                    Navigator.pop(sheetCtx);
+                    setState(() => _selectedIndex = 3);
+                  },
+                  icon: const Icon(Icons.receipt_long_outlined, size: 18),
+                  label: const Text('Buka di Tab Reservasi'),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 8),
-          _buildStatusBadge(status, statusType),
-        ],
-      ),
+        );
+      },
     );
   }
 
@@ -346,6 +503,43 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
       children: [
+        // Aksi Cepat solid untuk mempercepat navigasi admin
+        Row(
+          children: [
+            Expanded(
+              child: _buildQuickActionTile(
+                label: 'Tambah Lapangan',
+                icon: Icons.add_business_outlined,
+                highlighted: true,
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute<void>(
+                      builder: (_) => const AddCourtScreen(),
+                    ),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _buildQuickActionTile(
+                label: 'Kelola Jadwal',
+                icon: Icons.schedule_outlined,
+                onTap: () => setState(() => _selectedIndex = 2),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: _buildQuickActionTile(
+                label: 'Reservasi',
+                icon: Icons.receipt_long_outlined,
+                onTap: () => setState(() => _selectedIndex = 3),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
         GridView.count(
           crossAxisCount: 2,
           shrinkWrap: true,
@@ -359,27 +553,37 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               value: todayBookings.toString(),
               subtitle: 'Booking dibuat hari ini',
               icon: Icons.calendar_today_outlined,
+              accentColor: primaryColor,
+              onTap: () => setState(() => _selectedIndex = 3),
             ),
             _buildMetricCard(
               title: 'Transaksi Lunas',
               value: _formatRupiah(totalRevenue),
               subtitle: '${confirmedBookings.length} terkonfirmasi',
               icon: Icons.payments_outlined,
+              accentColor: AppColors.secondary,
+              onTap: () => setState(() => _selectedIndex = 3),
             ),
             _buildMetricCard(
               title: 'Lapangan Aktif',
               value: '$activeCourts / ${courts.length}',
               subtitle:
-                  '${courts.length - activeCourts} tidak aktif / belum verified',
+                  '${courts.length - activeCourts} nonaktif / pending',
               icon: Icons.stadium_outlined,
+              accentColor: orangeColor,
+              progress: courts.isEmpty ? null : activeCourts / courts.length,
+              onTap: () => setState(() => _selectedIndex = 1),
             ),
             _buildMetricCard(
               title: 'Tingkat Okupansi',
-              value: occupancy == null ? 'â€”' : '$occupancy%',
+              value: occupancy == null ? '—' : '$occupancy%',
               subtitle: occupancy == null
                   ? 'Belum ada slot operasional'
                   : '$bookedSlots / ${operationalSlots.length} slot terisi',
               icon: Icons.trending_up,
+              accentColor: primaryColor,
+              progress: occupancy == null ? null : occupancy / 100,
+              onTap: () => setState(() => _selectedIndex = 2),
             ),
           ],
         ),
@@ -532,169 +736,131 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     );
   }
 
-  Widget _buildBottomNavigation() {
-    final items = [
-      {
-        'label': 'Dashboard',
-        'icon': Icons.dashboard_outlined,
-        'activeIcon': Icons.dashboard,
-      },
-      {
-        'label': 'Lapangan',
-        'icon': Icons.stadium_outlined,
-        'activeIcon': Icons.stadium,
-      },
-      {
-        'label': 'Jadwal',
-        'icon': Icons.schedule_outlined,
-        'activeIcon': Icons.schedule,
-      },
-      {
-        'label': 'Reservasi',
-        'icon': Icons.receipt_long_outlined,
-        'activeIcon': Icons.receipt_long,
-      },
-    ];
-
-    return Container(
-      decoration: const BoxDecoration(
-        color: surfaceColor,
-        border: Border(top: BorderSide(color: borderColor)),
-      ),
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 6),
-      child: SafeArea(
-        top: false,
-        child: Row(
-          children: List.generate(items.length, (index) {
-            final isSelected = _selectedIndex == index;
-            final item = items[index];
-
-            return Expanded(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: () {
-                  setState(() {
-                    _selectedIndex = index;
-                  });
-                },
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isSelected ? primaryColor : Colors.transparent,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Icon(
-                          isSelected
-                              ? item['activeIcon'] as IconData
-                              : item['icon'] as IconData,
-                          color: isSelected ? backgroundColor : secondaryColor,
-                          size: 20,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        item['label'] as String,
-                        style: TextStyle(
-                          color: isSelected ? textColor : secondaryColor,
-                          fontSize: 10,
-                          fontWeight: isSelected
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+  Widget _buildQuickActionTile({
+    required String label,
+    required IconData icon,
+    required VoidCallback onTap,
+    bool highlighted = false,
+  }) {
+    return CourtMatePressable(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(14),
+      pressedScale: 0.96,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        decoration: BoxDecoration(
+          color: highlighted ? primaryColor : surfaceColor,
+          borderRadius: BorderRadius.circular(14),
+          border: highlighted ? null : Border.all(color: borderColor),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 19,
+              color: highlighted ? backgroundColor : primaryColor,
+            ),
+            const SizedBox(height: 6),
+            Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: highlighted ? backgroundColor : textColor,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
               ),
-            );
-          }),
+            ),
+          ],
         ),
       ),
     );
   }
+
+  static const List<CourtMateNavItem> _adminNavItems = [
+    CourtMateNavItem(
+      label: 'Dashboard',
+      icon: Icons.dashboard_outlined,
+      selectedIcon: Icons.dashboard,
+    ),
+    CourtMateNavItem(
+      label: 'Lapangan',
+      icon: Icons.stadium_outlined,
+      selectedIcon: Icons.stadium,
+    ),
+    CourtMateNavItem(
+      label: 'Jadwal',
+      icon: Icons.schedule_outlined,
+      selectedIcon: Icons.schedule,
+    ),
+    CourtMateNavItem(
+      label: 'Reservasi',
+      icon: Icons.receipt_long_outlined,
+      selectedIcon: Icons.receipt_long,
+    ),
+  ];
 
   @override
   Widget build(BuildContext context) {
     final titles = [
       'Halo, Pengelola',
       'Kelola Lapangan',
-      'Jadwal',
+      'Kelola Jadwal & Slot',
       'Reservasi',
     ];
 
     return Scaffold(
       backgroundColor: backgroundColor,
-      appBar: AppBar(
-        backgroundColor: backgroundColor,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        automaticallyImplyLeading: false,
-        titleSpacing: 16,
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Panel Pengelola',
-              style: TextStyle(
-                color: secondaryColor,
-                fontSize: 11,
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            Text(
-              titles[_selectedIndex],
-              style: const TextStyle(
-                color: textColor,
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
+      appBar: CourtMateShellAppBar(
+        eyebrow: 'Panel Pengelola',
+        title: titles[_selectedIndex],
         actions: [
-          Container(
-            margin: const EdgeInsets.only(right: 8),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-            decoration: BoxDecoration(
-              color: primaryColor.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: const Text(
-              'Admin Pengelola',
-              style: TextStyle(
-                color: primaryColor,
-                fontSize: 10,
-                fontWeight: FontWeight.w600,
+          Center(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: surfaceColor,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(color: borderColor),
+              ),
+              child: const Text(
+                'Admin',
+                style: TextStyle(
+                  color: primaryColor,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
               ),
             ),
           ),
-          IconButton(
-            onPressed: () => _showLogoutConfirmation(context),
-            icon: const Icon(Icons.logout_outlined),
-            color: errorColor,
+          CourtMateHeaderActionButton(
             tooltip: 'Logout',
+            onTap: () => _showLogoutConfirmation(context),
+            icon: Icons.logout_outlined,
+            iconColor: errorColor,
           ),
-          const SizedBox(width: 8),
         ],
       ),
-      body: _selectedIndex == 0
-          ? _buildDashboardContent()
-          : _selectedIndex == 1
-          ? const ManageCourtsScreen()
-          : _selectedIndex == 2
-          ? const AdminScheduleScreen()
-          : _selectedIndex == 3
-          ? const AdminReservationsScreen()
-          : _buildPlaceholderContent(),
-      bottomNavigationBar: _buildBottomNavigation(),
+      body: CourtMateTabBody(
+        index: _selectedIndex,
+        child: _selectedIndex == 0
+            ? _buildDashboardContent()
+            : _selectedIndex == 1
+            ? const ManageCourtsScreen()
+            : _selectedIndex == 2
+            ? const AdminScheduleScreen(showTitleHeader: false)
+            : _selectedIndex == 3
+            ? const AdminReservationsScreen()
+            : _buildPlaceholderContent(),
+      ),
+      bottomNavigationBar: CourtMateBottomNav(
+        selectedIndex: _selectedIndex,
+        onDestinationSelected: (index) =>
+            setState(() => _selectedIndex = index),
+        items: _adminNavItems,
+      ),
     );
   }
 

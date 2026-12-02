@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="courtmate_bg">#0B0B0C</color>
+    <color name="courtmate_surface">#1C1D1F</color>
+    <color name="courtmate_border">#232528</color>
+    <color name="courtmate_primary">#C3F53C</color>
+</resources>

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_theme.dart';
+import '../../../core/utils/app_error_mapper.dart';
 import '../../../models/court_model.dart';
 import '../../../services/court_repository.dart';
+import '../../../widgets/court_photo_view.dart';
 import 'add_court_screen.dart';
 import 'edit_court_screen.dart';
 
@@ -13,15 +16,15 @@ class ManageCourtsScreen extends StatefulWidget {
 }
 
 class _ManageCourtsScreenState extends State<ManageCourtsScreen> {
-  static const Color backgroundColor = Color(0xFF0B0B0C);
-  static const Color surfaceColor = Color(0xFF141516);
-  static const Color elevatedColor = Color(0xFF1C1D1F);
-  static const Color primaryColor = Color(0xFFC3F53C);
-  static const Color textColor = Color(0xFFF2F3F0);
-  static const Color secondaryColor = Color(0xFF8B8D88);
-  static const Color borderColor = Color(0xFF232528);
-  static const Color orangeColor = Color(0xFFF5A65B);
-  static const Color redColor = Color(0xFFFF6B6B);
+  static const Color backgroundColor = AppColors.background;
+  static const Color surfaceColor = AppColors.surface;
+  static const Color elevatedColor = AppColors.surfaceElevated;
+  static const Color primaryColor = AppColors.primary;
+  static const Color textColor = AppColors.textPrimary;
+  static const Color secondaryColor = AppColors.textSecondary;
+  static const Color borderColor = AppColors.border;
+  static const Color orangeColor = AppColors.tertiary;
+  static const Color redColor = AppColors.error;
 
   final CourtRepository _courtRepository = CourtRepository();
   final Set<String> _processingCourts = {};
@@ -51,22 +54,47 @@ class _ManageCourtsScreenState extends State<ManageCourtsScreen> {
       await _courtRepository.setCourtActive(court: court, isActive: nextStatus);
 
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            nextStatus
-                ? 'Lapangan berhasil diaktifkan.'
-                : 'Lapangan berhasil dinonaktifkan.',
-          ),
-        ),
+      AppErrorMapper.showFeedback(
+        context,
+        nextStatus
+            ? 'Lapangan berhasil diaktifkan.'
+            : 'Lapangan berhasil dinonaktifkan.',
+        isSuccess: nextStatus,
       );
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal mengubah status lapangan: $error'),
-          backgroundColor: redColor,
-        ),
+      AppErrorMapper.showFeedback(
+        context,
+        'Gagal mengubah status lapangan: ${AppErrorMapper.toFriendlyMessage(error)}',
+        isError: true,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _processingCourts.remove(court.id));
+      }
+    }
+  }
+
+  Future<void> _verifyAndActivateCourt(CourtModel court) async {
+    if (_processingCourts.contains(court.id)) return;
+
+    setState(() => _processingCourts.add(court.id));
+
+    try {
+      await _courtRepository.verifyAndActivateCourt(court: court);
+
+      if (!mounted) return;
+      AppErrorMapper.showFeedback(
+        context,
+        '${court.name} terverifikasi & aktif di Eksplor!',
+        isSuccess: true,
+      );
+    } catch (error) {
+      if (!mounted) return;
+      AppErrorMapper.showFeedback(
+        context,
+        'Gagal memverifikasi lapangan: ${AppErrorMapper.toFriendlyMessage(error)}',
+        isError: true,
       );
     } finally {
       if (mounted) {
@@ -152,9 +180,11 @@ class _ManageCourtsScreenState extends State<ManageCourtsScreen> {
   Widget _buildCourtCard(CourtModel court) {
     final verified =
         court.verificationStatus == CourtVerificationStatus.verified;
+    final pending =
+        court.verificationStatus == CourtVerificationStatus.pendingVerification;
     final active = court.isActive;
     final sport = court.sportTypes.isNotEmpty
-        ? court.sportTypes.join(' � ')
+        ? court.sportTypes.join(' · ')
         : 'Olahraga';
     final price = court.startingHourlyPrice ?? 0;
     final image = court.imageUrl ?? '';
@@ -174,54 +204,84 @@ class _ManageCourtsScreenState extends State<ManageCourtsScreen> {
           SizedBox(
             height: 140,
             width: double.infinity,
-            child: image.isNotEmpty
-                ? Image.network(
-                    image,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => _buildImageFallback(sport),
-                  )
-                : _buildImageFallback(sport),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                CourtPhotoView(
+                  imageUrl: image,
+                  sportTypes: court.sportTypes,
+                  scrimOpacity: 0.22,
+                ),
+                Positioned(
+                  top: 12,
+                  right: 12,
+                  child: _buildStatusBadge(court),
+                ),
+                Positioned(
+                  left: 14,
+                  bottom: 10,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: backgroundColor.withValues(alpha: 0.78),
+                      borderRadius: BorderRadius.circular(999),
+                      border: Border.all(color: borderColor),
+                    ),
+                    child: Text(
+                      sport.toUpperCase(),
+                      style: const TextStyle(
+                        color: textColor,
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        letterSpacing: 0.7,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
           Padding(
-            padding: const EdgeInsets.all(20),
+            padding: const EdgeInsets.all(18),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        sport.toUpperCase(),
-                        style: const TextStyle(
-                          color: secondaryColor,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600,
-                          letterSpacing: 0.8,
-                        ),
-                      ),
-                    ),
-                    _buildStatusBadge(court),
-                  ],
-                ),
-                const SizedBox(height: 10),
                 Text(
                   court.name,
                   style: const TextStyle(
                     color: textColor,
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
                 if (court.addressDisplay.isNotEmpty) ...[
                   const SizedBox(height: 6),
-                  Text(
-                    court.addressDisplay,
-                    style: const TextStyle(color: secondaryColor, fontSize: 12),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.location_on_outlined,
+                        size: 14,
+                        color: secondaryColor,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          court.addressDisplay,
+                          style: const TextStyle(
+                            color: secondaryColor,
+                            fontSize: 12,
+                          ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
-                const SizedBox(height: 16),
+                const SizedBox(height: 14),
                 const Divider(color: borderColor, height: 1),
                 const SizedBox(height: 14),
                 Row(
@@ -243,15 +303,44 @@ class _ManageCourtsScreenState extends State<ManageCourtsScreen> {
                                 ? '${_formatPrice(price)}/jam'
                                 : 'Belum tersedia',
                             style: TextStyle(
-                              color: active ? textColor : secondaryColor,
+                              color: active ? primaryColor : secondaryColor,
                               fontSize: 14,
-                              fontWeight: FontWeight.w600,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ],
                       ),
                     ),
-                    if (verified) ...[
+                    if (pending) ...[
+                      if (processing)
+                        const SizedBox(
+                          width: 36,
+                          height: 36,
+                          child: Padding(
+                            padding: EdgeInsets.all(8),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: primaryColor,
+                            ),
+                          ),
+                        )
+                      else
+                        FilledButton.icon(
+                          onPressed: () => _verifyAndActivateCourt(court),
+                          icon: const Icon(Icons.verified_outlined, size: 16),
+                          label: const Text('Verifikasi'),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: primaryColor,
+                            foregroundColor: backgroundColor,
+                            minimumSize: const Size(0, 42),
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      const SizedBox(width: 8),
+                    ] else if (verified) ...[
                       if (processing)
                         const SizedBox(
                           width: 36,
@@ -307,7 +396,7 @@ class _ManageCourtsScreenState extends State<ManageCourtsScreen> {
                         foregroundColor: textColor,
                         backgroundColor: elevatedColor,
                         side: const BorderSide(color: borderColor),
-                        minimumSize: const Size(0, 44),
+                        minimumSize: const Size(0, 42),
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
@@ -320,32 +409,6 @@ class _ManageCourtsScreenState extends State<ManageCourtsScreen> {
             ),
           ),
         ],
-      ),
-    );
-  }
-
-  Widget _buildImageFallback(String sport) {
-    IconData icon;
-
-    switch (sport) {
-      case 'Badminton':
-      case 'Tenis':
-        icon = Icons.sports_tennis;
-        break;
-      case 'Basket':
-        icon = Icons.sports_basketball;
-        break;
-      case 'Voli':
-        icon = Icons.sports_volleyball;
-        break;
-      default:
-        icon = Icons.sports_soccer;
-    }
-
-    return Container(
-      color: elevatedColor,
-      child: Center(
-        child: Icon(icon, color: primaryColor.withValues(alpha: 0.6), size: 48),
       ),
     );
   }
@@ -399,7 +462,10 @@ class _ManageCourtsScreenState extends State<ManageCourtsScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            error.toString(),
+            AppErrorMapper.toFriendlyMessage(
+              error,
+              fallback: 'Terjadi kendala saat mengambil daftar lapangan.',
+            ),
             style: const TextStyle(color: secondaryColor, fontSize: 12),
             textAlign: TextAlign.center,
           ),

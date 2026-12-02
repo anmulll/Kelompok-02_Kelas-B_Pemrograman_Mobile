@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
 /// Token desain CourtMate berdasarkan Google Stitch (CM-UI-STITCH).
@@ -6,8 +7,9 @@ class AppColors {
 
   static const Color primary = Color(0xFFC3F53C);
   static const Color primaryHover = Color(0xFFD2FF5C);
+  static const Color onPrimary = Color(0xFF0B0B0C);
   static const Color secondary = Color(0xFFA78BFA);
-  static const Color tertiary = Color(0xFFF5A65B);
+  static const Color tertiary = Color(0xFFFF9F1C);
 
   static const Color background = Color(0xFF0B0B0C);
   static const Color surface = Color(0xFF141516);
@@ -21,8 +23,9 @@ class AppColors {
   static const Color borderHover = Color(0xFF33363A);
 
   static const Color success = Color(0xFFC3F53C);
-  static const Color warning = Color(0xFFF5A65B);
-  static const Color error = Color(0xFFF2705B);
+  static const Color warning = Color(0xFFFF9F1C);
+  static const Color error = Color(0xFFFF4D4F);
+  static const Color info = Color(0xFF38BDF8);
 }
 
 class AppTheme {
@@ -156,6 +159,26 @@ class AppTheme {
           borderRadius: BorderRadius.circular(20),
           side: const BorderSide(color: AppColors.border),
         ),
+      ),
+      snackBarTheme: SnackBarThemeData(
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: AppColors.surfaceElevated,
+        contentTextStyle: const TextStyle(
+          color: AppColors.textPrimary,
+          fontSize: 13,
+          fontWeight: FontWeight.w500,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: const BorderSide(color: AppColors.border),
+        ),
+        elevation: 6,
+      ),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        },
       ),
       dividerColor: AppColors.border,
     );

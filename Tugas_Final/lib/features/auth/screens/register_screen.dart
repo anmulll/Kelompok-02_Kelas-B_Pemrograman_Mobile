@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/routes/app_routes.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../widgets/courtmate_brand_mark.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -22,13 +24,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _confirmPasswordVisible = false;
   String? _feedbackMessage;
 
-  static const Color _background = Color(0xFF0B0B0C);
-  static const Color _primary = Color(0xFFC3F53C);
-  static const Color _surface = Color(0xFF141516);
-  static const Color _surfaceElevated = Color(0xFF1C1D1F);
-  static const Color _border = Color(0xFF232528);
-  static const Color _textPrimary = Color(0xFFF2F3F0);
-  static const Color _textSecondary = Color(0xFF8B8D88);
+  static const Color _background = AppColors.background;
+  static const Color _primary = AppColors.primary;
+  static const Color _surface = AppColors.surface;
+  static const Color _surfaceElevated = AppColors.surfaceElevated;
+  static const Color _border = AppColors.border;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textSecondary = AppColors.textSecondary;
 
   @override
   void dispose() {
@@ -98,11 +100,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
       ),
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFF2705B)),
+        borderSide: const BorderSide(color: AppColors.error),
       ),
       focusedErrorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: Color(0xFFF2705B)),
+        borderSide: const BorderSide(color: AppColors.error),
       ),
     );
   }
@@ -120,17 +122,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   Widget _buildLogo() {
-    return Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        color: _surfaceElevated,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: _border),
-      ),
-      padding: const EdgeInsets.all(10),
-      child: CustomPaint(painter: _CourtLogoPainter()),
-    );
+    return const CourtMateBrandMark(size: 40, borderRadius: 10);
   }
 
   Widget _buildPasswordField({
@@ -226,7 +218,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color: _primary.withOpacity(0.15),
+                              color: _primary.withValues(alpha: 0.15),
                               borderRadius: BorderRadius.circular(999),
                             ),
                             child: const Text(
@@ -458,7 +450,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                         backgroundColor: _primary,
                                         foregroundColor: _background,
                                         disabledBackgroundColor: _primary
-                                            .withOpacity(0.5),
+                                            .withValues(alpha: 0.5),
                                         disabledForegroundColor: _background,
                                         elevation: 0,
                                         shape: RoundedRectangleBorder(
@@ -545,38 +537,4 @@ class _RegisterScreenState extends State<RegisterScreen> {
       ),
     );
   }
-}
-
-class _CourtLogoPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0xFFC3F53C)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1.8;
-
-    final rect = Rect.fromLTWH(1, 2, size.width - 2, size.height - 4);
-
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(rect, const Radius.circular(3)),
-      paint,
-    );
-
-    canvas.drawLine(
-      Offset(size.width / 2, 2),
-      Offset(size.width / 2, size.height - 2),
-      paint,
-    );
-
-    canvas.drawCircle(
-      Offset(size.width / 2, size.height / 2),
-      size.width * 0.12,
-      Paint()
-        ..color = const Color(0xFFC3F53C)
-        ..style = PaintingStyle.fill,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

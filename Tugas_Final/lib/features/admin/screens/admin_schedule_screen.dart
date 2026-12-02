@@ -1,12 +1,15 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../models/court_model.dart';
 import '../../../models/slot_model.dart';
 import '../../../services/court_repository.dart';
 import 'edit_court_screen.dart';
 
 class AdminScheduleScreen extends StatefulWidget {
-  const AdminScheduleScreen({super.key});
+  const AdminScheduleScreen({super.key, this.showTitleHeader = true});
+
+  final bool showTitleHeader;
 
   @override
   State<AdminScheduleScreen> createState() => _AdminScheduleScreenState();
@@ -15,16 +18,16 @@ class AdminScheduleScreen extends StatefulWidget {
 class _AdminScheduleScreenState extends State<AdminScheduleScreen> {
   final CourtRepository _repository = CourtRepository();
 
-  static const Color background = Color(0xFF0B0B0C);
-  static const Color surface = Color(0xFF141516);
-  static const Color elevated = Color(0xFF1C1D1F);
-  static const Color primary = Color(0xFFC3F53C);
-  static const Color secondary = Color(0xFFA78BFA);
-  static const Color tertiary = Color(0xFFF5A65B);
-  static const Color error = Color(0xFFF2705B);
-  static const Color textPrimary = Color(0xFFF2F3F0);
-  static const Color textSecondary = Color(0xFF8B8D88);
-  static const Color border = Color(0xFF232528);
+  static const Color background = AppColors.background;
+  static const Color surface = AppColors.surface;
+  static const Color elevated = AppColors.surfaceElevated;
+  static const Color primary = AppColors.primary;
+  static const Color secondary = AppColors.secondary;
+  static const Color tertiary = AppColors.tertiary;
+  static const Color error = AppColors.error;
+  static const Color textPrimary = AppColors.textPrimary;
+  static const Color textSecondary = AppColors.textSecondary;
+  static const Color border = AppColors.border;
 
   DateTime _selectedDate = DateTime.now();
   String _selectedCourtId = '';
@@ -158,7 +161,12 @@ class _AdminScheduleScreenState extends State<AdminScheduleScreen> {
 
   Widget _buildHeader(List<CourtModel> courts) {
     return Container(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 14),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        widget.showTitleHeader ? 16 : 12,
+        16,
+        14,
+      ),
       decoration: const BoxDecoration(
         color: background,
         border: Border(bottom: BorderSide(color: border)),
@@ -166,16 +174,18 @@ class _AdminScheduleScreenState extends State<AdminScheduleScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Kelola Jadwal & Slot',
-            style: TextStyle(
-              color: textPrimary,
-              fontSize: 24,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.5,
+          if (widget.showTitleHeader) ...[
+            const Text(
+              'Kelola Jadwal & Slot',
+              style: TextStyle(
+                color: textPrimary,
+                fontSize: 22,
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.4,
+              ),
             ),
-          ),
-          const SizedBox(height: 14),
+            const SizedBox(height: 14),
+          ],
           InkWell(
             onTap: () {
               if (_selectedCourtId.isEmpty) {

@@ -2,24 +2,39 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/routes/app_routes.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../providers/auth_provider.dart';
+import '../../../providers/booking_provider.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
-  static const Color _background = Color(0xFF0B0B0C);
-  static const Color _primary = Color(0xFFC3F53C);
-  static const Color _surface = Color(0xFF141516);
-  static const Color _surfaceElevated = Color(0xFF1C1D1F);
-  static const Color _border = Color(0xFF232528);
-  static const Color _textPrimary = Color(0xFFF2F3F0);
-  static const Color _textSecondary = Color(0xFF8B8D88);
-  static const Color _error = Color(0xFFF2705B);
+  static const Color _background = AppColors.background;
+  static const Color _primary = AppColors.primary;
+  static const Color _surface = AppColors.surface;
+  static const Color _surfaceElevated = AppColors.surfaceElevated;
+  static const Color _border = AppColors.border;
+  static const Color _textPrimary = AppColors.textPrimary;
+  static const Color _textSecondary = AppColors.textSecondary;
+  static const Color _error = AppColors.error;
+
+  (int, int) _safeActivityCounts(BuildContext context) {
+    try {
+      final bp = context.watch<BookingProvider>();
+      return (
+        bp.bookings.length,
+        bp.receivedInvitations.length + bp.sentInvitations.length,
+      );
+    } on ProviderNotFoundException {
+      return (0, 0);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     final user = auth.currentUser;
+    final (bookingCount, invitationCount) = _safeActivityCounts(context);
 
     return Container(
       color: _background,
@@ -31,6 +46,28 @@ class ProfileScreen extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _buildProfileCard(context, user),
+              if (auth.isAuthenticated) ...[
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _buildStatCard(
+                        label: 'TOTAL BOOKING',
+                        value: '$bookingCount',
+                        icon: Icons.receipt_long_outlined,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _buildStatCard(
+                        label: 'UNDANGAN MAIN',
+                        value: '$invitationCount',
+                        icon: Icons.group_add_outlined,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 16),
               _buildSettingsCard(context, auth),
               const SizedBox(height: 24),
@@ -41,6 +78,63 @@ class ProfileScreen extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildStatCard({
+    required String label,
+    required String value,
+    required IconData icon,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: _surface,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _border),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 36,
+            height: 36,
+            decoration: BoxDecoration(
+              color: _surfaceElevated,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: _border),
+            ),
+            child: Icon(icon, size: 18, color: _primary),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  value,
+                  style: const TextStyle(
+                    color: _textPrimary,
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    fontFeatures: [FontFeature.tabularFigures()],
+                  ),
+                ),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: _textSecondary,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }

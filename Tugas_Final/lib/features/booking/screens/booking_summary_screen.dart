@@ -90,6 +90,8 @@ class BookingSummaryScreen extends StatelessWidget {
                 child: ListView(
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
                   children: [
+                    const StitchBookingStepIndicator(currentStep: 2),
+                    const SizedBox(height: 14),
                     // Banner Slot Hold sesuai Stitch (bg-tertiary text-background)
                     Container(
                       padding: const EdgeInsets.all(16),

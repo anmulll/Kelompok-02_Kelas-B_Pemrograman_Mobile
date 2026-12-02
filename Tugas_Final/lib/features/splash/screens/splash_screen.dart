@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../core/routes/app_routes.dart';
+import '../../../core/theme/app_theme.dart';
+import '../../../widgets/courtmate_brand_mark.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -85,7 +87,7 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0B0B0C),
+      backgroundColor: AppColors.background,
       body: SizedBox.expand(
         child: AnimatedBuilder(
           animation: _controller,
@@ -101,7 +103,7 @@ class _SplashScreenState extends State<SplashScreen>
               children: [
                 // Background.
                 const Positioned.fill(
-                  child: ColoredBox(color: Color(0xFF0B0B0C)),
+                  child: ColoredBox(color: AppColors.background),
                 ),
 
                 // Circle yang bergerak dan meledak.
@@ -115,7 +117,7 @@ class _SplashScreenState extends State<SplashScreen>
                         width: 32,
                         height: 32,
                         decoration: const BoxDecoration(
-                          color: Color(0xFFC3F53C),
+                          color: AppColors.primary,
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -147,35 +149,25 @@ class _CourtMateLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Column(
+    return const Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 48,
-          height: 48,
-          padding: const EdgeInsets.all(10),
-          decoration: BoxDecoration(
-            color: const Color(0xFF1C1D1F),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: const Color(0xFF232528)),
-          ),
-          child: CustomPaint(painter: _CourtLogoPainter()),
-        ),
-        const SizedBox(height: 12),
-        const Text(
+        CourtMateBrandMark(size: 48, borderRadius: 12),
+        SizedBox(height: 12),
+        Text(
           'CourtMate',
           style: TextStyle(
-            color: Color(0xFFF2F3F0),
+            color: AppColors.textPrimary,
             fontSize: 24,
             fontWeight: FontWeight.w600,
             letterSpacing: -0.5,
           ),
         ),
-        const SizedBox(height: 6),
-        const Text(
+        SizedBox(height: 6),
+        Text(
           'BOOKING LAPANGAN OLAHRAGA',
           style: TextStyle(
-            color: Color(0xFF8B8D88),
+            color: AppColors.textSecondary,
             fontSize: 10,
             fontWeight: FontWeight.w500,
             letterSpacing: 1.4,
@@ -184,42 +176,4 @@ class _CourtMateLogo extends StatelessWidget {
       ],
     );
   }
-}
-
-class _CourtLogoPainter extends CustomPainter {
-  @override
-  void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = const Color(0xFFC3F53C)
-      ..strokeWidth = 1.8
-      ..style = PaintingStyle.stroke
-      ..strokeCap = StrokeCap.round
-      ..strokeJoin = StrokeJoin.round;
-
-    // Outline lapangan.
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTWH(1, 1, size.width - 2, size.height - 2),
-        const Radius.circular(2),
-      ),
-      paint,
-    );
-
-    // Garis tengah lapangan.
-    canvas.drawLine(
-      Offset(size.width / 2, 1),
-      Offset(size.width / 2, size.height - 1),
-      paint,
-    );
-
-    // Lingkaran tengah.
-    canvas.drawCircle(
-      Offset(size.width / 2, size.height / 2),
-      size.width * 0.16,
-      paint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

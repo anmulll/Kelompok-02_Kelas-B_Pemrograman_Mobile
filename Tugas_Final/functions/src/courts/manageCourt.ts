@@ -1,4 +1,4 @@
-﻿import * as admin from "firebase-admin";
+import * as admin from "firebase-admin";
 import { Timestamp } from "firebase-admin/firestore";
 import { HttpsError, onCall } from "firebase-functions/v2/https";
 import { CourtValidationError, validateCourtPayload } from "./court-validation";
@@ -16,7 +16,9 @@ export const manageCourt = onCall(async (request) => {
     throw new HttpsError("permission-denied", "Akun tidak aktif atau tidak terdaftar.");
   }
 
-  if (request.auth.token.role !== "admin") {
+  const isAdmin =
+    request.auth.token.role === "admin" || userSnap.data()?.role === "admin";
+  if (!isAdmin) {
     throw new HttpsError("permission-denied", "Hanya Admin yang diizinkan.");
   }
 

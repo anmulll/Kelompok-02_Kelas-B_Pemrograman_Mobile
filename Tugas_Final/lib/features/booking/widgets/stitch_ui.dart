@@ -1,29 +1,30 @@
 import 'package:flutter/material.dart';
+import '../../../core/theme/app_theme.dart';
 import '../../../models/booking_model.dart';
 import '../../../models/invitation_model.dart';
 
-/// Token desain resmi proyek Google Stitch `Courtmate` (`projects/5326591438253845810`),
-/// diisolasi khusus untuk modul Anmul (Opsi B) tanpa mengubah `AppTheme` global.
+/// Token desain resmi proyek CourtMate yang langsung mengacu pada `AppColors`
+/// agar seluruh modul Customer dan Admin memakai satu design system tunggal.
 class StitchTokens {
   StitchTokens._();
 
-  // Colors
-  static const Color primary = Color(0xFFC3F53C);
-  static const Color primaryHover = Color(0xFFD2FF5C);
-  static const Color onPrimary = Color(0xFF0F100C);
-  static const Color secondary = Color(0xFFA78BFA);
-  static const Color tertiary = Color(0xFFF5A65B);
-  static const Color background = Color(0xFF0B0B0C);
-  static const Color surface = Color(0xFF141516);
-  static const Color surfaceElevated = Color(0xFF1C1D1F);
-  static const Color textPrimary = Color(0xFFF2F3F0);
-  static const Color textSecondary = Color(0xFF8B8D88);
-  static const Color textMuted = Color(0xFF5A5C58);
-  static const Color border = Color(0xFF232528);
-  static const Color borderHover = Color(0xFF33363A);
-  static const Color success = Color(0xFFC3F53C);
-  static const Color warning = Color(0xFFF5A65B);
-  static const Color error = Color(0xFFF2705B);
+  // Colors (terpusat dari AppColors)
+  static const Color primary = AppColors.primary;
+  static const Color primaryHover = AppColors.primaryHover;
+  static const Color onPrimary = AppColors.onPrimary;
+  static const Color secondary = AppColors.secondary;
+  static const Color tertiary = AppColors.tertiary;
+  static const Color background = AppColors.background;
+  static const Color surface = AppColors.surface;
+  static const Color surfaceElevated = AppColors.surfaceElevated;
+  static const Color textPrimary = AppColors.textPrimary;
+  static const Color textSecondary = AppColors.textSecondary;
+  static const Color textMuted = AppColors.textMuted;
+  static const Color border = AppColors.border;
+  static const Color borderHover = AppColors.borderHover;
+  static const Color success = AppColors.success;
+  static const Color warning = AppColors.warning;
+  static const Color error = AppColors.error;
 
   // Radii
   static const double radiusSm = 8;
@@ -86,7 +87,7 @@ class StitchTokens {
         contentTextStyle: bodyMd,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(radiusMd),
-          side: const BorderSide(color: primary),
+          side: const BorderSide(color: border),
         ),
         behavior: SnackBarBehavior.floating,
       ),
@@ -447,6 +448,157 @@ class StitchInvitationBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(StitchTokens.radiusPill),
       ),
       child: Text(label, style: StitchTokens.labelSm.copyWith(color: fg)),
+    );
+  }
+}
+
+/// Indikator progres alur booking (1: Pilih Slot, 2: Ringkasan, 3: Pembayaran).
+class StitchBookingStepIndicator extends StatelessWidget {
+  const StitchBookingStepIndicator({super.key, required this.currentStep});
+
+  final int currentStep;
+
+  @override
+  Widget build(BuildContext context) {
+    const steps = [
+      (1, 'Pilih Slot'),
+      (2, 'Ringkasan'),
+      (3, 'Pembayaran'),
+    ];
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: BoxDecoration(
+        color: StitchTokens.surface,
+        borderRadius: BorderRadius.circular(StitchTokens.radiusMd),
+        border: Border.all(color: StitchTokens.border),
+      ),
+      child: Row(
+        children: [
+          for (int i = 0; i < steps.length; i++) ...[
+            Expanded(
+              child: _StepNode(
+                number: steps[i].$1,
+                label: steps[i].$2,
+                isActive: steps[i].$1 == currentStep,
+                isCompleted: steps[i].$1 < currentStep,
+              ),
+            ),
+            if (i < steps.length - 1)
+              Expanded(
+                flex: 0,
+                child: Container(
+                  width: 16,
+                  height: 1.5,
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  color: steps[i].$1 < currentStep
+                      ? StitchTokens.primary
+                      : StitchTokens.border,
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _StepNode extends StatelessWidget {
+  const _StepNode({
+    required this.number,
+    required this.label,
+    required this.isActive,
+    required this.isCompleted,
+  });
+
+  final int number;
+  final String label;
+  final bool isActive;
+  final bool isCompleted;
+
+  @override
+  Widget build(BuildContext context) {
+    final highlight = isActive || isCompleted;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 20,
+          height: 20,
+          decoration: BoxDecoration(
+            color: highlight ? StitchTokens.primary : StitchTokens.surfaceElevated,
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: highlight ? StitchTokens.primary : StitchTokens.border,
+            ),
+          ),
+          child: Center(
+            child: isCompleted
+                ? const Icon(
+                    Icons.check,
+                    size: 12,
+                    color: StitchTokens.onPrimary,
+                  )
+                : Text(
+                    '$number',
+                    style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: isActive
+                          ? StitchTokens.onPrimary
+                          : StitchTokens.textSecondary,
+                    ),
+                  ),
+          ),
+        ),
+        const SizedBox(width: 5),
+        Flexible(
+          child: Text(
+            label,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
+              color: isActive
+                  ? StitchTokens.textPrimary
+                  : isCompleted
+                      ? StitchTokens.primary
+                      : StitchTokens.textSecondary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Garis pemisah bergaya sobekan e-ticket untuk kartu detail booking.
+class StitchTicketDivider extends StatelessWidget {
+  const StitchTicketDivider({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          const dashWidth = 5.0;
+          const dashSpace = 4.0;
+          final count =
+              (constraints.maxWidth / (dashWidth + dashSpace)).floor().clamp(1, 100);
+          return Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: List.generate(
+              count,
+              (_) => Container(
+                width: dashWidth,
+                height: 1.2,
+                color: StitchTokens.borderHover,
+              ),
+            ),
+          );
+        },
+      ),
     );
   }
 }

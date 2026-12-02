@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+
 import '../../../core/theme/app_theme.dart';
+import '../../../widgets/courtmate_pressable.dart';
 
 class SportCategoryList extends StatelessWidget {
   const SportCategoryList({
@@ -20,10 +22,28 @@ class SportCategoryList extends StatelessWidget {
     'Mini Soccer',
   ];
 
+  static IconData _iconFor(String category) {
+    switch (category) {
+      case 'Semua':
+        return Icons.grid_view_rounded;
+      case 'Futsal':
+      case 'Mini Soccer':
+        return Icons.sports_soccer;
+      case 'Badminton':
+        return Icons.sports_tennis;
+      case 'Basket':
+        return Icons.sports_basketball;
+      case 'Tenis':
+        return Icons.sports_baseball;
+      default:
+        return Icons.sports;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return SizedBox(
-      height: 38,
+      height: 40,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: categories.length,
@@ -34,28 +54,51 @@ class SportCategoryList extends StatelessWidget {
               ? (selectedSport == null || selectedSport!.isEmpty)
               : selectedSport == category;
 
-          return ChoiceChip(
-            label: Text(category),
-            selected: isSelected,
-            showCheckmark: false,
-            selectedColor: AppColors.primary,
-            backgroundColor: AppColors.surface,
-            side: BorderSide(
-              color: isSelected ? AppColors.primary : AppColors.border,
-            ),
-            labelStyle: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: isSelected ? AppColors.background : AppColors.textSecondary,
-            ),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            onSelected: (_) {
+          return CourtMatePressable(
+            borderRadius: BorderRadius.circular(999),
+            pressedScale: 0.95,
+            onTap: () {
               if (category == 'Semua') {
                 onSelected(null);
               } else {
                 onSelected(isSelected ? null : category);
               }
             },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              decoration: BoxDecoration(
+                color: isSelected ? AppColors.primary : AppColors.surface,
+                borderRadius: BorderRadius.circular(999),
+                border: Border.all(
+                  color: isSelected ? AppColors.primary : AppColors.border,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    _iconFor(category),
+                    size: 15,
+                    color: isSelected
+                        ? AppColors.background
+                        : AppColors.textSecondary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    category,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
+                      color: isSelected
+                          ? AppColors.background
+                          : AppColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           );
         },
       ),

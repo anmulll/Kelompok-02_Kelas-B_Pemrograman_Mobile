@@ -117,20 +117,32 @@ class _PaymentScreenState extends State<PaymentScreen>
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
+                    const StitchBookingStepIndicator(currentStep: 3),
+                    const SizedBox(height: 14),
                     // Kartu Utama Status Verifikasi (Stitch Hero Card)
                     StitchCard(
                       child: Column(
                         children: [
                           Container(
-                            width: 56,
-                            height: 56,
+                            width: 60,
+                            height: 60,
                             decoration: BoxDecoration(
                               color: booking.bookingStatus ==
                                       BookingStatus.confirmed
-                                  ? StitchTokens.primary.withValues(alpha: 0.15)
-                                  : StitchTokens.surfaceElevated,
+                                  ? StitchTokens.primary.withValues(alpha: 0.16)
+                                  : accentColor.withValues(alpha: 0.12),
                               shape: BoxShape.circle,
-                              border: Border.all(color: accentColor),
+                              border: Border.all(
+                                color: accentColor.withValues(alpha: 0.75),
+                                width: 1.5,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: accentColor.withValues(alpha: 0.18),
+                                  blurRadius: 16,
+                                  spreadRadius: 1,
+                                ),
+                              ],
                             ),
                             child: Icon(icon, size: 28, color: accentColor),
                           ),

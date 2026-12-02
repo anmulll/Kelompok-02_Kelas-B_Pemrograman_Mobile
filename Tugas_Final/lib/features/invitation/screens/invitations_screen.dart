@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../../core/utils/currency_formatter.dart';
 import '../../../models/invitation_model.dart';
@@ -9,7 +10,9 @@ import 'notifications_screen.dart';
 
 /// Layar 7 Stitch: `CourtMate — Undangan Bermain` (`node_9094396179186302412`)
 class InvitationsScreen extends StatefulWidget {
-  const InvitationsScreen({super.key});
+  const InvitationsScreen({super.key, this.showTitleHeader = true});
+
+  final bool showTitleHeader;
 
   @override
   State<InvitationsScreen> createState() => _InvitationsScreenState();
@@ -95,7 +98,12 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
         children: [
           // Sticky Header + Segmented 3-Column Tab Filter (Stitch)
           Container(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              widget.showTitleHeader ? 14 : 12,
+              16,
+              12,
+            ),
             decoration: const BoxDecoration(
               color: StitchTokens.background,
               border: Border(bottom: BorderSide(color: StitchTokens.border)),
@@ -103,60 +111,63 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'Undangan Bermain',
-                        style: StitchTokens.h2,
-                      ),
-                    ),
-                    Text(
-                      '$totalActiveCount ${_tabWord(_activeTab)}',
-                      style: StitchTokens.labelSm,
-                    ),
-                    const SizedBox(width: 10),
-                    // Pintasan ke layar penuh Notifikasi Stitch
-                    InkWell(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute<void>(
-                            builder: (_) => const NotificationsScreen(),
-                          ),
-                        );
-                      },
-                      borderRadius: BorderRadius.circular(
-                        StitchTokens.radiusMd,
-                      ),
-                      child: Container(
-                        width: 40,
-                        height: 40,
-                        decoration: BoxDecoration(
-                          color: StitchTokens.surface,
-                          borderRadius: BorderRadius.circular(
-                            StitchTokens.radiusMd,
-                          ),
-                          border: Border.all(color: StitchTokens.border),
-                        ),
-                        alignment: Alignment.center,
-                        child: Badge(
-                          backgroundColor: StitchTokens.primary,
-                          textColor: StitchTokens.onPrimary,
-                          isLabelVisible: provider.unreadNotificationCount > 0,
-                          label: Text('${provider.unreadNotificationCount}'),
-                          child: const Icon(
-                            Icons.notifications_outlined,
-                            size: 20,
-                            color: StitchTokens.textPrimary,
-                          ),
+                if (widget.showTitleHeader) ...[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Expanded(
+                        child: Text(
+                          'Undangan Bermain',
+                          style: StitchTokens.h2,
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
+                      Text(
+                        '$totalActiveCount ${_tabWord(_activeTab)}',
+                        style: StitchTokens.labelSm,
+                      ),
+                      const SizedBox(width: 10),
+                      // Pintasan ke layar penuh Notifikasi Stitch
+                      InkWell(
+                        onTap: () {
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute<void>(
+                              builder: (_) => const NotificationsScreen(),
+                            ),
+                          );
+                        },
+                        borderRadius: BorderRadius.circular(
+                          StitchTokens.radiusMd,
+                        ),
+                        child: Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: StitchTokens.surface,
+                            borderRadius: BorderRadius.circular(
+                              StitchTokens.radiusMd,
+                            ),
+                            border: Border.all(color: StitchTokens.border),
+                          ),
+                          alignment: Alignment.center,
+                          child: Badge(
+                            backgroundColor: StitchTokens.primary,
+                            textColor: StitchTokens.onPrimary,
+                            isLabelVisible:
+                                provider.unreadNotificationCount > 0,
+                            label: Text('${provider.unreadNotificationCount}'),
+                            child: const Icon(
+                              Icons.notifications_outlined,
+                              size: 20,
+                              color: StitchTokens.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                ],
 
                 // Segmented Control 3 Kolom (`rounded-pill` `bg-surface-elevated`)
                 Container(
@@ -208,8 +219,16 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
           ),
 
           Expanded(
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
+            child: RefreshIndicator(
+              color: StitchTokens.primary,
+              backgroundColor: StitchTokens.surface,
+              onRefresh: () async {
+                HapticFeedback.lightImpact();
+                await Future<void>.delayed(const Duration(milliseconds: 350));
+              },
+              child: ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
               children: [
                 if (filteredIncoming.isEmpty && filteredSent.isEmpty)
                   StitchCard(
@@ -548,6 +567,7 @@ class _InvitationsScreenState extends State<InvitationsScreen> {
                     ),
                   ),
               ],
+            ),
             ),
           ),
         ],

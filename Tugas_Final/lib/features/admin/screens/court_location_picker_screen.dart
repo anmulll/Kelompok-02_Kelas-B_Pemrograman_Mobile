@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../../core/theme/app_theme.dart';
 import '../../../services/location_service.dart';
 
 class CourtLocationPickerScreen extends StatefulWidget {
@@ -76,10 +77,10 @@ class _CourtLocationPickerScreenState extends State<CourtLocationPickerScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: const Color(0xFF0B0B0C),
+      backgroundColor: AppColors.background,
       appBar: AppBar(
-        backgroundColor: const Color(0xFF0B0B0C),
-        foregroundColor: const Color(0xFFF2F3F0),
+        backgroundColor: AppColors.background,
+        foregroundColor: AppColors.textPrimary,
         title: const Text('Pilih Lokasi Lapangan'),
       ),
       body: Stack(
@@ -111,7 +112,7 @@ class _CourtLocationPickerScreenState extends State<CourtLocationPickerScreen> {
                       height: 48,
                       child: const Icon(
                         Icons.location_pin,
-                        color: Color(0xFFC3F53C),
+                        color: AppColors.primary,
                         size: 48,
                       ),
                     ),
@@ -129,14 +130,14 @@ class _CourtLocationPickerScreenState extends State<CourtLocationPickerScreen> {
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: Card(
-                color: const Color(0xFF141516),
+                color: AppColors.surface,
                 child: Padding(
                   padding: const EdgeInsets.all(14),
                   child: Row(
                     children: [
                       const Icon(
                         Icons.location_searching,
-                        color: Color(0xFFC3F53C),
+                        color: AppColors.primary,
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -145,7 +146,7 @@ class _CourtLocationPickerScreenState extends State<CourtLocationPickerScreen> {
                               ? _locationMessage
                               : _locationMessage,
                           style: const TextStyle(
-                            color: Color(0xFFF2F3F0),
+                            color: AppColors.textPrimary,
                             fontSize: 12,
                           ),
                         ),
@@ -160,8 +161,8 @@ class _CourtLocationPickerScreenState extends State<CourtLocationPickerScreen> {
             right: 16,
             top: 100,
             child: FloatingActionButton.small(
-              backgroundColor: const Color(0xFF141516),
-              foregroundColor: const Color(0xFFC3F53C),
+              backgroundColor: AppColors.surface,
+              foregroundColor: AppColors.primary,
               onPressed: _centerOnUserLocation,
               child: const Icon(Icons.my_location),
             ),
@@ -174,9 +175,9 @@ class _CourtLocationPickerScreenState extends State<CourtLocationPickerScreen> {
               child: Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF141516),
+                  color: AppColors.surface,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFF232528)),
+                  border: Border.all(color: AppColors.border),
                 ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -187,7 +188,7 @@ class _CourtLocationPickerScreenState extends State<CourtLocationPickerScreen> {
                           ? 'Belum ada titik dipilih'
                           : 'Titik lokasi terpilih',
                       style: const TextStyle(
-                        color: Color(0xFFF2F3F0),
+                        color: AppColors.textPrimary,
                         fontWeight: FontWeight.w600,
                       ),
                     ),
@@ -197,7 +198,7 @@ class _CourtLocationPickerScreenState extends State<CourtLocationPickerScreen> {
                         '${_selectedLocation!.latitude.toStringAsFixed(6)}, '
                         '${_selectedLocation!.longitude.toStringAsFixed(6)}',
                         style: const TextStyle(
-                          color: Color(0xFF8B8D88),
+                          color: AppColors.textSecondary,
                           fontSize: 12,
                         ),
                       ),
@@ -210,8 +211,8 @@ class _CourtLocationPickerScreenState extends State<CourtLocationPickerScreen> {
                             ? null
                             : () => Navigator.pop(context, _selectedLocation),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFC3F53C),
-                          foregroundColor: const Color(0xFF0B0B0C),
+                          backgroundColor: AppColors.primary,
+                          foregroundColor: AppColors.background,
                         ),
                         child: const Text('Gunakan Lokasi Ini'),
                       ),

@@ -83,6 +83,31 @@ class CourtRepository {
     );
   }
 
+  /// Memverifikasi sekaligus mengaktifkan lapangan baru melalui backend.
+  Future<Map<String, dynamic>> verifyAndActivateCourt({
+    required CourtModel court,
+  }) async {
+    return updateCourt(
+      courtId: court.id,
+      payload: {
+        'name': court.name,
+        'placeId': court.placeId,
+        'sportTypes': court.sportTypes,
+        'addressDisplay': court.addressDisplay,
+        'latitude': court.latitude,
+        'longitude': court.longitude,
+        'priceRules': court.priceRules,
+        'facilities': court.facilities,
+        'openingHours': court.openingHours,
+        'slotDuration': court.slotDuration,
+        'description': court.description,
+        'imageUrl': court.imageUrl,
+        'verificationStatus': CourtVerificationStatus.verified.value,
+        'isActive': true,
+      },
+    );
+  }
+
   /// Mengamati daftar lapangan aktif & terverifikasi dari Cloud Firestore (C-07).
   Stream<List<CourtModel>> watchVerifiedCourts({String? sportType}) {
     if (_shouldUseDemoData) {
@@ -175,7 +200,7 @@ class CourtRepository {
       openingHours: const {
         'open': '07:00',
         'close': '23:00',
-        'days': 'Senin â€“ Minggu',
+        'days': 'Senin – Minggu',
       },
       ownerId: 'admin-demo-1',
       verificationStatus: CourtVerificationStatus.verified,
@@ -197,7 +222,7 @@ class CourtRepository {
       openingHours: const {
         'open': '06:00',
         'close': '22:00',
-        'days': 'Senin â€“ Minggu',
+        'days': 'Senin – Minggu',
       },
       ownerId: 'admin-demo-2',
       verificationStatus: CourtVerificationStatus.verified,
@@ -219,7 +244,7 @@ class CourtRepository {
       openingHours: const {
         'open': '06:00',
         'close': '21:00',
-        'days': 'Senin â€“ Minggu',
+        'days': 'Senin – Minggu',
       },
       ownerId: 'admin-demo-3',
       verificationStatus: CourtVerificationStatus.verified,
