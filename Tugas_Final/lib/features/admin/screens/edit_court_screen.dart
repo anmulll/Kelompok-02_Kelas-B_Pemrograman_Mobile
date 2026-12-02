@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import '../../../services/court_repository.dart';
+
 class EditCourtScreen extends StatefulWidget {
   final Map<String, dynamic> court;
 
@@ -50,36 +52,56 @@ class _EditCourtScreenState extends State<EditCourtScreen> {
   late TimeOfDay _openTime;
   late TimeOfDay _closeTime;
   late Set<String> _selectedFacilities;
+  bool _isSaving = false;
+  String? _imageUrl;
+  final CourtRepository _courtRepository = CourtRepository();
 
   @override
   void initState() {
     super.initState();
 
     final court = widget.court;
+    _imageUrl = (court['imageUrl'] ?? court['image'])?.toString();
+    final sportTypes = court['sportTypes'];
+    final sport = sportTypes is List && sportTypes.isNotEmpty
+        ? sportTypes.first.toString()
+        : court['sport']?.toString() ?? 'Futsal';
+
+    final address =
+        court['addressDisplay']?.toString() ??
+        court['address']?.toString() ??
+        '';
+
+    final priceRules = court['priceRules'];
+    final price = priceRules is Map
+        ? priceRules[sport]?.toString() ?? ''
+        : court['price']?.toString() ?? '';
+
+    final openingHours = court['openingHours'];
+    final openTime = openingHours is Map
+        ? openingHours['open']?.toString()
+        : court['openTime']?.toString();
+    final closeTime = openingHours is Map
+        ? openingHours['close']?.toString()
+        : court['closeTime']?.toString();
 
     _nameController = TextEditingController(
       text: court['name']?.toString() ?? '',
     );
-    _addressController = TextEditingController(
-      text: court['address']?.toString() ?? '',
-    );
-    _priceController = TextEditingController(
-      text: court['price']?.toString() ?? '',
-    );
+    _addressController = TextEditingController(text: address);
+    _priceController = TextEditingController(text: price);
     _descriptionController = TextEditingController(
       text: court['description']?.toString() ?? '',
     );
 
-    _sport = _sports.contains(court['sport']) ? court['sport'] : 'Futsal';
-
-    _isActive = court['active'] == true;
+    _sport = _sports.contains(sport) ? sport : 'Futsal';
+    _isActive = court['isActive'] == true || court['active'] == true;
     _duration = int.tryParse(court['slotDuration']?.toString() ?? '') ?? 60;
 
-    _openTime = _parseTime(court['openTime']?.toString(), '07:00');
-    _closeTime = _parseTime(court['closeTime']?.toString(), '23:00');
+    _openTime = _parseTime(openTime?.toString(), '07:00');
+    _closeTime = _parseTime(closeTime?.toString(), '23:00');
 
     final existingFacilities = court['facilities'];
-
     _selectedFacilities = existingFacilities is List
         ? existingFacilities.map((e) => e.toString()).toSet()
         : {'Parkir', 'Mushola', 'Toilet', 'Kantin', 'Wi-Fi'};
@@ -309,7 +331,7 @@ class _EditCourtScreenState extends State<EditCourtScreen> {
     );
   }
 
-  void _save() {
+  Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
 
     if (_closeTime.hour < _openTime.hour ||
@@ -323,29 +345,77 @@ class _EditCourtScreenState extends State<EditCourtScreen> {
       return;
     }
 
-    final updatedCourt = Map<String, dynamic>.from(widget.court);
+    final courtId = widget.court['id']?.toString() ?? '';
+    if (courtId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('ID lapangan tidak ditemukan.')),
+      );
+      return;
+    }
 
-    updatedCourt.addAll({
+    setState(() => _isSaving = true);
+
+    final price = int.parse(
+      _priceController.text.replaceAll(RegExp(r'[^0-9]'), ''),
+    );
+
+    final payload = {
       'name': _nameController.text.trim(),
-      'sport': _sport,
-      'address': _addressController.text.trim(),
-      'price': int.parse(
-        _priceController.text.replaceAll(RegExp(r'[^0-9]'), ''),
-      ),
-      'active': _isActive,
-      'slotDuration': _duration,
-      'openTime': _formatTime(_openTime),
-      'closeTime': _formatTime(_closeTime),
+      'sportTypes': [_sport],
+      'addressDisplay': _addressController.text.trim(),
+      'latitude': (widget.court['latitude'] as num?)?.toDouble() ?? 0.0,
+      'longitude': (widget.court['longitude'] as num?)?.toDouble() ?? 0.0,
+      'priceRules': {_sport: price},
       'facilities': _selectedFacilities.toList(),
+      'openingHours': {
+        'open': _formatTime(_openTime),
+        'close': _formatTime(_closeTime),
+        'days': (widget.court['openingHours'] is Map)
+            ? List<String>.from(
+                widget.court['openingHours']['days'] ??
+                    [
+                      'Senin',
+                      'Selasa',
+                      'Rabu',
+                      'Kamis',
+                      'Jumat',
+                      'Sabtu',
+                      'Minggu',
+                    ],
+              )
+            : ['Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'],
+      },
+      'slotDuration': _duration,
       'description': _descriptionController.text.trim(),
-    });
+      'verificationStatus':
+          widget.court['verificationStatus']?.toString() ??
+          'pending_verification',
+      'isActive': _isActive,
+      'imageUrl': _imageUrl ?? '',
+    };
 
-    Navigator.pop(context, updatedCourt);
+    try {
+      await _courtRepository.updateCourt(courtId: courtId, payload: payload);
+
+      if (!mounted) return;
+
+      Navigator.pop(context, {...widget.court, ...payload, 'id': courtId});
+    } catch (error) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Gagal memperbarui lapangan: $error')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final imageUrl = widget.court['image']?.toString() ?? '';
+    final imageUrl = _imageUrl ?? '';
 
     return Scaffold(
       backgroundColor: bg,
@@ -486,7 +556,7 @@ class _EditCourtScreenState extends State<EditCourtScreen> {
                         TextButton(
                           onPressed: () {
                             setState(() {
-                              widget.court['image'] = '';
+                              _imageUrl = null;
                             });
                           },
                           child: const Text(
@@ -673,16 +743,22 @@ class _EditCourtScreenState extends State<EditCourtScreen> {
               Expanded(
                 flex: 2,
                 child: ElevatedButton(
-                  onPressed: _save,
+                  onPressed: _isSaving ? null : _save,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: primary,
                     foregroundColor: bg,
                     minimumSize: const Size(0, 48),
                   ),
-                  child: const Text(
-                    'Simpan Perubahan',
-                    style: TextStyle(fontWeight: FontWeight.w700),
-                  ),
+                  child: _isSaving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Text(
+                          'Simpan Perubahan',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
                 ),
               ),
             ],

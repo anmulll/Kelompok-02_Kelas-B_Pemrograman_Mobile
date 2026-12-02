@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../models/court_model.dart';
+import '../../../services/court_repository.dart';
 import 'add_court_screen.dart';
 import 'edit_court_screen.dart';
 
@@ -19,33 +21,10 @@ class _ManageCourtsScreenState extends State<ManageCourtsScreen> {
   static const Color secondaryColor = Color(0xFF8B8D88);
   static const Color borderColor = Color(0xFF232528);
   static const Color orangeColor = Color(0xFFF5A65B);
+  static const Color redColor = Color(0xFFFF6B6B);
 
-  final List<Map<String, dynamic>> _courts = [
-    {
-      'name': 'Arena Futsal Kampus Merdeka',
-      'sport': 'Futsal',
-      'price': 120000,
-      'active': true,
-      'verified': true,
-      'image': 'https://lh3.googleusercontent.com/aida/ALJJyrDDY9qeCWtzzmFULjRHf_Sz26gE6ffbt5EnF_1rrP80KEC1ojYHqitXb9-FKhXS5s9QJLDolAitNslBaCp0aFZbnymBdNbCDTN-Vh09vWRUA2_PgMOZbN4yhWyvx6v2SqZzns4_L502R4hpcAL6ISTFBrpvL_h1C46jQqHRuR0z0eWIn6WFpumvSY-b2hoUCi6wVj0hMtoV1Jff9lJEHQL6NUqsCrRZWA34C9gdAFCfi-q6rn7n',
-    },
-    {
-      'name': 'GOR Badminton Nusantara',
-      'sport': 'Badminton',
-      'price': 65000,
-      'active': true,
-      'verified': false,
-      'image': 'https://lh3.googleusercontent.com/aida/ALJJyrA8Je9myBc5VOkhSN9zA-bl82aTxtLV5myi5i9yWD6Rg22CAE14DGt7eu9u2EBEpl2xVIb_y29YigFCQwN79fKfjrdb7bwNF_E5787l5lOws5HEESOssDlCj79SWMaJfGctRPhTSGGRBi5zTZPbuWZc-5Bnk4DXT_GbFjGhUVVmO34fItXmNJX3HJc9Bi2Ky1VpmvOffsMol-SkeIl4olvmIDdQMMZiKMpabaRwYQO-gMoHNXC7v2d5rQ',
-    },
-    {
-      'name': 'Tenis Club Senayan',
-      'sport': 'Tenis',
-      'price': 150000,
-      'active': false,
-      'verified': true,
-      'image': 'https://lh3.googleusercontent.com/aida/ALJJyrBhbPG7mx4lQs7CYnfoLciz4pRiEDfw2WQDdDx3ALzecpQGGxKHsauAdIBr-GZScB6t5EsI7QmxDPFHaeztc5swX_f5E6c7LXPEiDdnBG0GCnBsMbJiRpaaQ5H3_5BS7ctP5iQCJSVcI3ym97aoJvR7984l5vSwqRhuJHGTt7Hu7N1zeB20pOhL3qv5KjbIXOly2nFbKTuM-Vjci5I-32k9U9WnDtQ7JYAP_vJ8TaPd0kqZ5w',
-    },
-  ];
+  final CourtRepository _courtRepository = CourtRepository();
+  final Set<String> _processingCourts = {};
 
   String _formatPrice(int price) {
     final digits = price.toString();
@@ -61,75 +40,108 @@ class _ManageCourtsScreenState extends State<ManageCourtsScreen> {
     return 'Rp $result';
   }
 
-  void _toggleCourt(int index) {
-    setState(() {
-      _courts[index]['active'] = !_courts[index]['active'];
-    });
-  }
+  Future<void> _toggleCourt(CourtModel court) async {
+    if (_processingCourts.contains(court.id)) return;
 
-  Future<void> _addCourt() async {
-    final result = await Navigator.push<Map<String, dynamic>>(
-      context,
-      MaterialPageRoute(builder: (context) => const AddCourtScreen()),
-    );
+    final nextStatus = !court.isActive;
 
-    if (result != null && mounted) {
-      setState(() {
-        _courts.add(result);
-      });
-    }
-  }
+    setState(() => _processingCourts.add(court.id));
 
-  Future<void> _editCourt(int index) async {
-    final result = await Navigator.push<Map<String, dynamic>>(
-      context,
-      MaterialPageRoute(
-        builder: (context) =>
-            EditCourtScreen(court: Map<String, dynamic>.from(_courts[index])),
-      ),
-    );
+    try {
+      await _courtRepository.setCourtActive(court: court, isActive: nextStatus);
 
-    if (result != null && mounted) {
-      setState(() {
-        _courts[index] = result;
-      });
-    }
-  }
-
-  Widget _buildStatusBadge(Map<String, dynamic> court) {
-    final active = court['active'] as bool? ?? false;
-    final verified = court['verified'] as bool? ?? false;
-
-    if (!verified) {
-      return Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-        decoration: BoxDecoration(
-          color: elevatedColor,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: orangeColor),
-        ),
-        child: const Text(
-          'Menunggu Verifikasi',
-          style: TextStyle(
-            color: orangeColor,
-            fontSize: 10,
-            fontWeight: FontWeight.w600,
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            nextStatus
+                ? 'Lapangan berhasil diaktifkan.'
+                : 'Lapangan berhasil dinonaktifkan.',
           ),
         ),
       );
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Gagal mengubah status lapangan: $error'),
+          backgroundColor: redColor,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _processingCourts.remove(court.id));
+      }
     }
+  }
+
+  Future<void> _addCourt() async {
+    await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(builder: (_) => const AddCourtScreen()),
+    );
+  }
+
+  Map<String, dynamic> _toEditMap(CourtModel court) {
+    return {
+      'id': court.id,
+      'name': court.name,
+      'sportTypes': court.sportTypes,
+      'addressDisplay': court.addressDisplay,
+      'latitude': court.latitude,
+      'longitude': court.longitude,
+      'priceRules': court.priceRules,
+      'facilities': court.facilities,
+      'openingHours': court.openingHours,
+      'ownerId': court.ownerId,
+      'verificationStatus': court.verificationStatus.value,
+      'isActive': court.isActive,
+      'imageUrl': court.imageUrl,
+      'description': court.description,
+      'slotDuration': court.slotDuration,
+      'createdAt': court.createdAt,
+      'updatedAt': court.updatedAt,
+    };
+  }
+
+  Future<void> _editCourt(CourtModel court) async {
+    await Navigator.push<Map<String, dynamic>>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EditCourtScreen(court: _toEditMap(court)),
+      ),
+    );
+  }
+
+  Widget _buildStatusBadge(CourtModel court) {
+    final verified =
+        court.verificationStatus == CourtVerificationStatus.verified;
+    final rejected =
+        court.verificationStatus == CourtVerificationStatus.rejected;
+
+    final label = rejected
+        ? 'Ditolak'
+        : verified
+        ? (court.isActive ? 'Aktif' : 'Nonaktif')
+        : 'Menunggu Verifikasi';
+
+    final color = rejected
+        ? redColor
+        : verified
+        ? (court.isActive ? primaryColor : secondaryColor)
+        : orangeColor;
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: active ? primaryColor.withValues(alpha: 0.12) : elevatedColor,
+        color: elevatedColor,
         borderRadius: BorderRadius.circular(999),
-        border: active ? null : Border.all(color: borderColor),
+        border: Border.all(color: color.withValues(alpha: 0.7)),
       ),
       child: Text(
-        active ? 'Aktif' : 'Nonaktif',
+        label,
         style: TextStyle(
-          color: active ? primaryColor : secondaryColor,
+          color: color,
           fontSize: 10,
           fontWeight: FontWeight.w600,
         ),
@@ -137,13 +149,16 @@ class _ManageCourtsScreenState extends State<ManageCourtsScreen> {
     );
   }
 
-  Widget _buildCourtCard(int index) {
-    final court = _courts[index];
-    final active = court['active'] as bool? ?? false;
-    final verified = court['verified'] as bool? ?? false;
-    final image = court['image'] as String? ?? '';
-    final price = court['price'] as int? ?? 0;
-    final sport = court['sport'] as String? ?? 'Olahraga';
+  Widget _buildCourtCard(CourtModel court) {
+    final verified =
+        court.verificationStatus == CourtVerificationStatus.verified;
+    final active = court.isActive;
+    final sport = court.sportTypes.isNotEmpty
+        ? court.sportTypes.join(' � ')
+        : 'Olahraga';
+    final price = court.startingHourlyPrice ?? 0;
+    final image = court.imageUrl ?? '';
+    final processing = _processingCourts.contains(court.id);
 
     return Container(
       margin: const EdgeInsets.only(bottom: 16),
@@ -190,13 +205,22 @@ class _ManageCourtsScreenState extends State<ManageCourtsScreen> {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  court['name']?.toString() ?? '',
+                  court.name,
                   style: const TextStyle(
                     color: textColor,
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
+                if (court.addressDisplay.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    court.addressDisplay,
+                    style: const TextStyle(color: secondaryColor, fontSize: 12),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
                 const SizedBox(height: 16),
                 const Divider(color: borderColor, height: 1),
                 const SizedBox(height: 14),
@@ -215,7 +239,9 @@ class _ManageCourtsScreenState extends State<ManageCourtsScreen> {
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            '${_formatPrice(price)}/jam',
+                            price > 0
+                                ? '${_formatPrice(price)}/jam'
+                                : 'Belum tersedia',
                             style: TextStyle(
                               color: active ? textColor : secondaryColor,
                               fontSize: 14,
@@ -226,42 +252,55 @@ class _ManageCourtsScreenState extends State<ManageCourtsScreen> {
                       ),
                     ),
                     if (verified) ...[
-                      GestureDetector(
-                        onTap: () => _toggleCourt(index),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          width: 44,
-                          height: 24,
-                          padding: const EdgeInsets.all(2),
-                          decoration: BoxDecoration(
-                            color: active ? primaryColor : elevatedColor,
-                            borderRadius: BorderRadius.circular(999),
-                            border: active
-                                ? null
-                                : Border.all(color: borderColor),
+                      if (processing)
+                        const SizedBox(
+                          width: 36,
+                          height: 36,
+                          child: Padding(
+                            padding: EdgeInsets.all(8),
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: primaryColor,
+                            ),
                           ),
-                          child: AnimatedAlign(
+                        )
+                      else
+                        GestureDetector(
+                          onTap: () => _toggleCourt(court),
+                          child: AnimatedContainer(
                             duration: const Duration(milliseconds: 180),
-                            alignment: active
-                                ? Alignment.centerRight
-                                : Alignment.centerLeft,
-                            child: Container(
-                              width: 20,
-                              height: 20,
-                              decoration: BoxDecoration(
-                                color: active
-                                    ? backgroundColor
-                                    : secondaryColor,
-                                shape: BoxShape.circle,
+                            width: 44,
+                            height: 24,
+                            padding: const EdgeInsets.all(2),
+                            decoration: BoxDecoration(
+                              color: active ? primaryColor : elevatedColor,
+                              borderRadius: BorderRadius.circular(999),
+                              border: active
+                                  ? null
+                                  : Border.all(color: borderColor),
+                            ),
+                            child: AnimatedAlign(
+                              duration: const Duration(milliseconds: 180),
+                              alignment: active
+                                  ? Alignment.centerRight
+                                  : Alignment.centerLeft,
+                              child: Container(
+                                width: 20,
+                                height: 20,
+                                decoration: BoxDecoration(
+                                  color: active
+                                      ? backgroundColor
+                                      : secondaryColor,
+                                  shape: BoxShape.circle,
+                                ),
                               ),
                             ),
                           ),
                         ),
-                      ),
                       const SizedBox(width: 10),
                     ],
                     OutlinedButton.icon(
-                      onPressed: () => _editCourt(index),
+                      onPressed: () => _editCourt(court),
                       icon: const Icon(Icons.edit_outlined, size: 16),
                       label: const Text('Edit'),
                       style: OutlinedButton.styleFrom(
@@ -311,38 +350,146 @@ class _ManageCourtsScreenState extends State<ManageCourtsScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final activeCount = _courts
-        .where((court) => court['active'] == true)
-        .length;
-
-    return Scaffold(
-      backgroundColor: backgroundColor,
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
+  Widget _buildEmptyState() {
+    return Container(
+      padding: const EdgeInsets.all(32),
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: borderColor),
+      ),
+      child: const Column(
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  '${_courts.length} lapangan dikelola',
-                  style: const TextStyle(color: secondaryColor, fontSize: 12),
-                ),
-              ),
-              Text(
-                '$activeCount aktif',
-                style: const TextStyle(
-                  color: primaryColor,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ],
+          Icon(Icons.sports, color: secondaryColor, size: 48),
+          SizedBox(height: 16),
+          Text(
+            'Belum ada lapangan',
+            style: TextStyle(
+              color: textColor,
+              fontSize: 16,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          SizedBox(height: 8),
+          Text(
+            'Tambahkan lapangan pertama untuk mulai mengelola data.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: secondaryColor, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildErrorState(Object error) {
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: surfaceColor,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: borderColor),
+      ),
+      child: Column(
+        children: [
+          const Icon(Icons.error_outline, color: redColor, size: 40),
+          const SizedBox(height: 12),
+          const Text(
+            'Gagal memuat data lapangan',
+            style: TextStyle(color: textColor, fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            error.toString(),
+            style: const TextStyle(color: secondaryColor, fontSize: 12),
+            textAlign: TextAlign.center,
           ),
           const SizedBox(height: 16),
-          ...List.generate(_courts.length, _buildCourtCard),
+          OutlinedButton.icon(
+            onPressed: () => setState(() {}),
+            icon: const Icon(Icons.refresh),
+            label: const Text('Coba lagi'),
+          ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildLoadingState() {
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 80),
+      child: Center(child: CircularProgressIndicator(color: primaryColor)),
+    );
+  }
+
+  Widget _buildContent(List<CourtModel> courts) {
+    final activeCount = courts.where((court) => court.isActive).length;
+    final pendingCount = courts
+        .where(
+          (court) =>
+              court.verificationStatus ==
+              CourtVerificationStatus.pendingVerification,
+        )
+        .length;
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 110),
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '${courts.length} lapangan dikelola',
+                style: const TextStyle(color: secondaryColor, fontSize: 12),
+              ),
+            ),
+            Text(
+              '$activeCount aktif',
+              style: const TextStyle(
+                color: primaryColor,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+        if (pendingCount > 0) ...[
+          const SizedBox(height: 8),
+          Text(
+            '$pendingCount menunggu verifikasi',
+            style: const TextStyle(
+              color: orangeColor,
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        if (courts.isEmpty)
+          _buildEmptyState()
+        else
+          ...courts.map(_buildCourtCard),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: backgroundColor,
+      body: StreamBuilder<List<CourtModel>>(
+        stream: _courtRepository.watchAllCourtsForAdmin(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return _buildErrorState(snapshot.error!);
+          }
+
+          if (snapshot.connectionState == ConnectionState.waiting &&
+              !snapshot.hasData) {
+            return _buildLoadingState();
+          }
+
+          return _buildContent(snapshot.data ?? const []);
+        },
       ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _addCourt,

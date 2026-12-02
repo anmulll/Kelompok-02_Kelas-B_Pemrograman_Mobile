@@ -396,7 +396,7 @@ class _SelectedVenueSheet extends StatelessWidget {
     final price = court.startingHourlyPrice;
     final priceText = isVerified && price != null
         ? ' · Mulai ${rupiahFormat.format(price)}/jam'
-        : ' · Info Peta Umum';
+        : ' · Informasi lapangan';
 
     return Container(
       padding: const EdgeInsets.all(16),

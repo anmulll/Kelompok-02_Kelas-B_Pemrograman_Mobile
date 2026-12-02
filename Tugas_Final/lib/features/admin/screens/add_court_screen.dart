@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:latlong2/latlong.dart';
+
+import 'court_location_picker_screen.dart';
+import '../../../services/court_repository.dart';
 
 class AddCourtScreen extends StatefulWidget {
   const AddCourtScreen({super.key});
@@ -48,7 +52,9 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
   TimeOfDay _openTime = const TimeOfDay(hour: 8, minute: 0);
   TimeOfDay _closeTime = const TimeOfDay(hour: 22, minute: 0);
 
+  LatLng? _selectedLocation;
   bool _isSaving = false;
+  final CourtRepository _courtRepository = CourtRepository();
 
   @override
   void dispose() {
@@ -111,8 +117,13 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
     ).showSnackBar(SnackBar(content: Text(message), backgroundColor: elevated));
   }
 
-  void _saveCourt() {
+  Future<void> _saveCourt() async {
     if (!_formKey.currentState!.validate()) return;
+
+    if (_selectedLocation == null) {
+      _showMessage('Pilih titik lokasi lapangan di peta terlebih dahulu.');
+      return;
+    }
 
     if (_closeTime.hour < _openTime.hour ||
         (_closeTime.hour == _openTime.hour &&
@@ -123,24 +134,50 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
 
     setState(() => _isSaving = true);
 
-    final courtData = {
+    final price = int.parse(
+      _priceController.text.replaceAll(RegExp(r'[^0-9]'), ''),
+    );
+
+    final payload = {
       'name': _nameController.text.trim(),
-      'sport': _selectedSport,
-      'price': int.parse(
-        _priceController.text.replaceAll(RegExp(r'[^0-9]'), ''),
-      ),
-      'active': false,
-      'verified': false,
-      'image': '',
-      'address': _addressController.text.trim(),
-      'slotDuration': _slotDuration,
-      'openTime': _formatTime(_openTime),
-      'closeTime': _formatTime(_closeTime),
+      'sportTypes': [_selectedSport],
+      'addressDisplay': _addressController.text.trim(),
+      'latitude': _selectedLocation!.latitude,
+      'longitude': _selectedLocation!.longitude,
+      'priceRules': {_selectedSport: price},
       'facilities': _selectedFacilities.toList(),
+      'openingHours': {
+        'open': _formatTime(_openTime),
+        'close': _formatTime(_closeTime),
+        'days': [
+          'Senin',
+          'Selasa',
+          'Rabu',
+          'Kamis',
+          'Jumat',
+          'Sabtu',
+          'Minggu',
+        ],
+      },
+      'slotDuration': _slotDuration,
       'description': _descriptionController.text.trim(),
+      'verificationStatus': 'pending_verification',
+      'isActive': false,
     };
 
-    Navigator.pop(context, courtData);
+    try {
+      final result = await _courtRepository.createCourt(payload);
+
+      if (!mounted) return;
+      Navigator.pop(context, result);
+    } catch (error) {
+      if (!mounted) return;
+      _showMessage('Gagal menyimpan lapangan: $error');
+    } finally {
+      if (mounted) {
+        setState(() => _isSaving = false);
+      }
+    }
   }
 
   Widget _sectionCard({required String title, required List<Widget> children}) {
@@ -384,7 +421,7 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
                     ),
                     SizedBox(height: 5),
                     Text(
-                      'Kamera atau Galeri · Maks. 5 MB',
+                      'Kamera atau Galeri Ãƒâ€šÃ‚Â· Maks. 5 MB',
                       style: TextStyle(color: textSecondary, fontSize: 11),
                     ),
                   ],
@@ -429,10 +466,15 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
                 ),
                 const SizedBox(height: 10),
                 OutlinedButton(
-                  onPressed: () {
-                    _showMessage(
-                      'Pemilihan titik Google Maps akan diintegrasikan nanti.',
+                  onPressed: () async {
+                    final location = await Navigator.push<LatLng>(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const CourtLocationPickerScreen(),
+                      ),
                     );
+                    if (!mounted || location == null) return;
+                    setState(() => _selectedLocation = location);
                   },
                   style: OutlinedButton.styleFrom(
                     foregroundColor: textPrimary,
@@ -442,18 +484,38 @@ class _AddCourtScreenState extends State<AddCourtScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: const Row(
+                  child: Row(
                     children: [
-                      Icon(Icons.add_location_alt_outlined, color: primary),
-                      SizedBox(width: 8),
-                      Expanded(child: Text('Pilih Titik Lokasi di Peta')),
+                      const Icon(
+                        Icons.add_location_alt_outlined,
+                        color: primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _selectedLocation == null
+                              ? 'Pilih Titik Lokasi di Peta'
+                              : 'Lokasi berhasil dipilih',
+                        ),
+                      ),
                       Text(
-                        'Google Maps',
-                        style: TextStyle(color: textSecondary, fontSize: 11),
+                        _selectedLocation == null ? 'OpenStreetMap' : 'Ubah',
+                        style: const TextStyle(
+                          color: textSecondary,
+                          fontSize: 11,
+                        ),
                       ),
                     ],
                   ),
                 ),
+                if (_selectedLocation != null) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Koordinat: ${_selectedLocation!.latitude.toStringAsFixed(6)}, '
+                    '${_selectedLocation!.longitude.toStringAsFixed(6)}',
+                    style: const TextStyle(color: textSecondary, fontSize: 11),
+                  ),
+                ],
               ],
             ),
             const SizedBox(height: 16),

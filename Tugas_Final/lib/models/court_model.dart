@@ -1,4 +1,4 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+﻿import 'package:cloud_firestore/cloud_firestore.dart';
 
 enum CourtVerificationStatus {
   pendingVerification('pending_verification'),
@@ -30,8 +30,10 @@ class CourtModel {
     this.openingHours = const {},
     required this.ownerId,
     this.verificationStatus = CourtVerificationStatus.pendingVerification,
-    this.isActive = true,
+    this.isActive = false,
     this.imageUrl,
+    this.description = '',
+    this.slotDuration = 60,
     required this.createdAt,
     required this.updatedAt,
   });
@@ -50,6 +52,8 @@ class CourtModel {
   final CourtVerificationStatus verificationStatus;
   final bool isActive;
   final String? imageUrl;
+  final String description;
+  final int slotDuration;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -57,10 +61,10 @@ class CourtModel {
   bool get canBeBooked =>
       isActive && verificationStatus == CourtVerificationStatus.verified;
 
-  /// FR-006: Menandai hasil penemuan Google Places yang belum terdaftar di CourtMate.
-  bool get isGooglePlaceOnly => !canBeBooked;
+  /// FR-006: Hasil Google Places tidak memiliki pemilik CourtMate.
+  bool get isGooglePlaceOnly => ownerId.trim().isEmpty;
 
-  /// Mengambil harga terendah per jam dari `priceRules` pengelola (jika tersedia).
+  /// Mengambil harga terendah per jam dari priceRules.
   int? get startingHourlyPrice {
     if (priceRules.isEmpty) return null;
     int? minPrice;
@@ -75,7 +79,7 @@ class CourtModel {
     return minPrice;
   }
 
-  /// Menampilkan jam operasional dari `openingHours` pengelola.
+  /// Menampilkan jam operasional dari openingHours pengelola.
   String get openingHoursLabel {
     final display = openingHours['display'] as String?;
     if (display != null && display.trim().isNotEmpty) return display.trim();
@@ -88,7 +92,7 @@ class CourtModel {
     return 'Sesuai jadwal pengelola';
   }
 
-  /// Menampilkan hari buka dari `openingHours` pengelola.
+  /// Menampilkan hari buka dari openingHours pengelola.
   String get openDaysLabel {
     final days = openingHours['days'];
     if (days is String && days.trim().isNotEmpty) return days.trim();
@@ -118,6 +122,8 @@ class CourtModel {
       ),
       isActive: (map['isActive'] as bool?) ?? false,
       imageUrl: map['imageUrl'] as String?,
+      description: (map['description'] as String?) ?? '',
+      slotDuration: ((map['slotDuration'] as num?) ?? 60).toInt(),
       createdAt: _parseDateTime(map['createdAt']),
       updatedAt: _parseDateTime(map['updatedAt']),
     );

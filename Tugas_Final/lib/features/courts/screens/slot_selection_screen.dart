@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+
 import '../../../core/routes/app_routes.dart';
 import '../../../core/theme/app_theme.dart';
 import '../../../models/court_model.dart';
@@ -64,7 +65,8 @@ class _SlotSelectionScreenState extends State<SlotSelectionScreen> {
   @override
   Widget build(BuildContext context) {
     final routeArg = ModalRoute.of(context)?.settings.arguments;
-    final resolvedCourt = widget.court ??
+    final resolvedCourt =
+        widget.court ??
         (routeArg is CourtModel ? routeArg : CourtRepository.demoCourts.first);
     final now = widget.referenceNow ?? DateTime.now();
 

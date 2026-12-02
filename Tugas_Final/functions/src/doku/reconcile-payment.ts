@@ -263,6 +263,51 @@ export async function executeReconcilePayment(
         };
       }
 
+    if (booking.bookingStatus === "cancelled") {
+        tx.savePayment({
+          ...payment,
+          paymentStatus: "paid",
+          providerTransactionId:
+            statusResult.providerTransactionId ?? payment.providerTransactionId,
+          paidAtMs: nowMs,
+          updatedAtMs: nowMs,
+        });
+
+        tx.saveBooking({
+          ...booking,
+          reconciliationRequired: true,
+          reconciliationReason: "late_payment_cancelled_booking",
+          refundStatus: "manual_review_required",
+          updatedAtMs: nowMs,
+        });
+
+        tx.createNotification({
+          userId: booking.userId,
+          title: "Pembayaran Diterima — Menunggu Rekonsiliasi",
+          body:
+            "Pembayaran diterima setelah booking dibatalkan. Tim pengelola akan memproses penyesuaian atau pengembalian dana secara manual.",
+          type: "payment_reconciliation",
+          isRead: false,
+          createdAtMs: nowMs,
+          relatedId: booking.id,
+        });
+
+        tx.savePaymentEvent({
+          id: eventId,
+          providerOrderId: payment.providerOrderId,
+          bookingId,
+          status: txStatus,
+          outcome: "reconciliation_required",
+          processedAtMs: nowMs,
+        });
+
+        return {
+          bookingId,
+          bookingStatus: booking.bookingStatus,
+          outcome: "reconciliation_required",
+        };
+      }
+
       const slot = await tx.getSlot(booking.slotId);
       if (!slot) {
         throw new HttpsError("not-found", "Data slot tidak ditemukan.");

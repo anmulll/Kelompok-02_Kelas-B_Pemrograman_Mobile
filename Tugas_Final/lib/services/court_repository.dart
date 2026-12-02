@@ -1,24 +1,87 @@
 import '../models/court_model.dart';
 import '../models/slot_model.dart';
 import 'firebase_bootstrap.dart';
+import 'functions_service.dart';
 import 'firestore_service.dart';
 import 'places_service.dart';
+import '../models/booking_model.dart';
 
 class CourtRepository {
   CourtRepository({
     FirestoreService? firestoreService,
     PlacesService? placesService,
+    FunctionsService? functionsService,
     bool? useDemoFallbackWhenOffline,
   }) : _firestoreService = firestoreService ?? FirestoreService(),
        _placesService = placesService ?? PlacesService(),
+       _functionsService = functionsService ?? FunctionsService(),
        _useDemoFallbackWhenOffline =
            useDemoFallbackWhenOffline ?? !FirebaseBootstrap.isInitialized;
 
   final FirestoreService _firestoreService;
   final PlacesService _placesService;
+  final FunctionsService _functionsService;
   final bool _useDemoFallbackWhenOffline;
 
   bool get _shouldUseDemoData => _useDemoFallbackWhenOffline;
+
+  /// Mengamati seluruh lapangan untuk panel Admin.
+  Stream<List<CourtModel>> watchAllCourtsForAdmin() {
+    return _firestoreService.watchAllCourtsForAdmin();
+  }
+
+  /// Mengamati seluruh booking untuk dashboard Admin.
+  Stream<List<BookingModel>> watchAllBookingsForAdmin() {
+    return _firestoreService.watchAllBookingsForAdmin();
+  }
+
+  /// Mengamati seluruh slot pada tanggal tertentu untuk dashboard Admin.
+  Stream<List<SlotModel>> watchAllSlotsForDate({required DateTime date}) {
+    return _firestoreService.watchAllSlotsForDate(date: date);
+  }
+
+  /// Membuat lapangan melalui callable backend.
+  Future<Map<String, dynamic>> createCourt(Map<String, dynamic> payload) async {
+    return _functionsService.manageCourt({...payload, 'action': 'upsertCourt'});
+  }
+
+  /// Memperbarui lapangan melalui callable backend.
+  Future<Map<String, dynamic>> updateCourt({
+    required String courtId,
+    required Map<String, dynamic> payload,
+  }) async {
+    return _functionsService.manageCourt({
+      ...payload,
+      'action': 'upsertCourt',
+      'courtId': courtId,
+    });
+  }
+
+  /// Mengubah status aktif lapangan terverifikasi melalui backend.
+  Future<Map<String, dynamic>> setCourtActive({
+    required CourtModel court,
+    required bool isActive,
+  }) async {
+    return updateCourt(
+      courtId: court.id,
+      payload: {
+        'name': court.name,
+        'placeId': court.placeId,
+        'sportTypes': court.sportTypes,
+        'addressDisplay': court.addressDisplay,
+        'latitude': court.latitude,
+        'longitude': court.longitude,
+        'priceRules': court.priceRules,
+        'facilities': court.facilities,
+        'openingHours': court.openingHours,
+        'slotDuration': court.slotDuration,
+        'description': court.description,
+        'imageUrl': court.imageUrl,
+        'verificationStatus': court.verificationStatus.value,
+        'isActive': isActive,
+      },
+    );
+  }
 
   /// Mengamati daftar lapangan aktif & terverifikasi dari Cloud Firestore (C-07).
   Stream<List<CourtModel>> watchVerifiedCourts({String? sportType}) {
@@ -109,7 +172,11 @@ class CourtRepository {
       longitude: 107.6309,
       priceRules: const {'hourly': 120000},
       facilities: const ['Parkir', 'Mushola', 'Toilet', 'Kantin', 'Wi-Fi'],
-      openingHours: const {'open': '07:00', 'close': '23:00', 'days': 'Senin – Minggu'},
+      openingHours: const {
+        'open': '07:00',
+        'close': '23:00',
+        'days': 'Senin â€“ Minggu',
+      },
       ownerId: 'admin-demo-1',
       verificationStatus: CourtVerificationStatus.verified,
       isActive: true,
@@ -127,7 +194,11 @@ class CourtRepository {
       longitude: 107.6375,
       priceRules: const {'hourly': 65000},
       facilities: const ['Parkir', 'Toilet', 'Kantin', 'Sewa Raket'],
-      openingHours: const {'open': '06:00', 'close': '22:00', 'days': 'Senin – Minggu'},
+      openingHours: const {
+        'open': '06:00',
+        'close': '22:00',
+        'days': 'Senin â€“ Minggu',
+      },
       ownerId: 'admin-demo-2',
       verificationStatus: CourtVerificationStatus.verified,
       isActive: true,
@@ -145,7 +216,11 @@ class CourtRepository {
       longitude: 107.6412,
       priceRules: const {'hourly': 150000},
       facilities: const ['Parkir', 'Toilet', 'Ruang Ganti', 'Lampu Malam'],
-      openingHours: const {'open': '06:00', 'close': '21:00', 'days': 'Senin – Minggu'},
+      openingHours: const {
+        'open': '06:00',
+        'close': '21:00',
+        'days': 'Senin â€“ Minggu',
+      },
       ownerId: 'admin-demo-3',
       verificationStatus: CourtVerificationStatus.verified,
       isActive: true,
@@ -180,8 +255,8 @@ class CourtRepository {
     final basePrice = courtId.contains('badminton')
         ? 65000
         : courtId.contains('tenis')
-            ? 150000
-            : 120000;
+        ? 150000
+        : 120000;
 
     return [
       SlotModel(
