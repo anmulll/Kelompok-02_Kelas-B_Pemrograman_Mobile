@@ -1,10 +1,13 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../core/theme/app_theme.dart';
 
-/// Menampilkan foto lapangan dari `imageUrl` (network URL atau asset lokal)
-/// dengan fallback otomatis ke foto bawaan berdasarkan cabang olahraga
-/// dan overlay gelap solid opsional (tanpa gradient).
+/// Menampilkan foto lapangan dari `imageUrl` (network URL, data URI base64,
+/// atau asset lokal) dengan fallback otomatis ke foto bawaan berdasarkan
+/// cabang olahraga dan overlay gelap solid opsional (tanpa gradient).
 class CourtPhotoView extends StatelessWidget {
   const CourtPhotoView({
     super.key,
@@ -18,6 +21,27 @@ class CourtPhotoView extends StatelessWidget {
   final List<String> sportTypes;
   final bool showBottomScrim;
   final double scrimOpacity;
+
+  static final Map<String, Uint8List> _base64Cache = {};
+
+  static Uint8List? decodeDataUri(String dataUri) {
+    final cached = _base64Cache[dataUri];
+    if (cached != null) return cached;
+
+    final commaIndex = dataUri.indexOf(',');
+    if (commaIndex == -1 || commaIndex >= dataUri.length - 1) return null;
+
+    try {
+      final bytes = base64Decode(dataUri.substring(commaIndex + 1));
+      if (_base64Cache.length >= 24) {
+        _base64Cache.remove(_base64Cache.keys.first);
+      }
+      _base64Cache[dataUri] = bytes;
+      return bytes;
+    } catch (_) {
+      return null;
+    }
+  }
 
   static String fallbackAssetForSports(List<String> sports) {
     final normalized = sports.isNotEmpty ? sports.first.toLowerCase() : '';
@@ -39,7 +63,27 @@ class CourtPhotoView extends StatelessWidget {
     final fallbackAsset = fallbackAssetForSports(sportTypes);
 
     Widget imageWidget;
-    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+    if (trimmed.startsWith('data:image/')) {
+      final bytes = decodeDataUri(trimmed);
+      if (bytes != null && bytes.isNotEmpty) {
+        imageWidget = Image.memory(
+          bytes,
+          fit: BoxFit.cover,
+          gaplessPlayback: true,
+          errorBuilder: (_, _, _) => Image.asset(
+            fallbackAsset,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => _iconFallback(sportTypes),
+          ),
+        );
+      } else {
+        imageWidget = Image.asset(
+          fallbackAsset,
+          fit: BoxFit.cover,
+          errorBuilder: (_, _, _) => _iconFallback(sportTypes),
+        );
+      }
+    } else if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
       imageWidget = Image.network(
         trimmed,
         fit: BoxFit.cover,
